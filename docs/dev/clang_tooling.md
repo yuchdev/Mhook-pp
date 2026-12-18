@@ -16,7 +16,7 @@ C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\Llvm\x64\bin\cl
 ```
 
 Other editions (Professional, Enterprise, BuildTools) use the same relative
-path under their install root. `vswhere.exe -latest -products '*' -property installationPath`
+path under their install root. `vswhere.exe -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`
 (in `C:\Program Files (x86)\Microsoft Visual Studio\Installer\`) prints that
 root. Running `vcvars64.bat` does **not** put this `Llvm\x64\bin` directory on
 `PATH`, so call the tools by full path or add the directory yourself.

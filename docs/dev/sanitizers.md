@@ -23,7 +23,12 @@ generator expression. The option:
 
 - defaults to `OFF`;
 - has no effect on Release, RelWithDebInfo or MinSizeRel;
-- is a no-op (not an error) on non-MSVC toolchains.
+- is a no-op (not an error) on non-MSVC toolchains;
+- needs CMake 3.13 or newer when it is ON (it uses `target_link_options`).
+
+With a single-config generator such as Ninja, also pass
+`-DCMAKE_BUILD_TYPE=Debug`. With an empty build type the Debug generator
+expression is false, so the flag silently does not apply.
 
 When it is on, `mhook-test-app` also links its Debug configuration with
 `/INCREMENTAL:NO`, because the linker ignores incremental linking for
@@ -34,15 +39,23 @@ ASan-instrumented objects anyway (warning LNK4300).
 An ASan executable needs the ASan runtime DLL (`clang_rt.asan_dynamic-x86_64.dll`
 for x64, `clang_rt.asan_dynamic-i386.dll` for Win32). Outside a Visual Studio
 Developer prompt it is not on `PATH`, and the program fails to start with a
-"DLL not found" error. Either run from a Developer prompt (x64 or x86 to match
-the build), or put the MSVC tools directory on `PATH` first, for example:
+"DLL not found" error. The cleanest fixes are to run from a Developer prompt
+(x64 or x86 to match the build), or to copy the matching
+`clang_rt.asan_dynamic-*.dll` next to the executable. Otherwise put the MSVC
+tools directory on `PATH` for the current session only. Use `set`, never
+`setx` or the system `PATH`, and do this only when Visual Studio is installed
+in an admin-only location such as `Program Files`, so that no user-writable
+directory comes first in the DLL search order. For example:
 
 ```
 set PATH=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\<version>\bin\Hostx64\x64;%PATH%
 build-asan\mhook-test-app\Debug\mhook-test-app.exe
 ```
 
-(use `...\bin\Hostx64\x86` for a Win32 build).
+(use `...\bin\Hostx64\x86` for a Win32 build). The path differs for other
+Visual Studio editions (`Professional`, `Enterprise`, `BuildTools`) and on an
+x86 host (`HostX86`). `<version>` is the MSVC toolset folder, for example
+`14.44.35207`.
 
 ## Interpreting findings
 
