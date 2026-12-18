@@ -5,7 +5,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
 | 01.0 | Raise language standard and compiler flags | ✅ Complete | ✅ clean x64+Win32 build, 0 warnings at `/W4 /WX`; output parity 30 runs/arch |
-| 02.0 | Static analysis and formatting gate alignment | ⬜ Not started | ⬜ |
+| 02.0 | Static analysis and formatting gate alignment | 🔶 In progress (1/3 tasks) | ⬜ |
 | 03.0 | Sanitizer-enabled Debug configuration | ⬜ Not started | ⬜ |
 
 ## Notes & decisions
