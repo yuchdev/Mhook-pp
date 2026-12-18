@@ -15,9 +15,9 @@ Start with `git diff --stat` and `git diff`, or the PR diff. Review only the cha
 1. **Correctness:** logic errors, off-by-one, lifecycle and threading bugs, unhandled error states, resource leaks.
 2. **Security.** MhookPlus takes no network, file, or IPC input. The attacker-influenced input is *memory*:
    - The caller-supplied `ppSystemFunction`/`pHookFunction` pointers. `Mhook_SetHook` dereferences them without validation.
-   - The machine-code bytes at those addresses. `SkipJumps` follows `E9`/`EB`/`FF 25` jumps recursively with no depth or cycle limit, and on x86 also through absolute pointers. `DisassembleAndSkip` passes the bytes to `disasm-lib`. Those bytes may already have been patched by another hooking product or by hostile code.
+   - The machine-code bytes at those addresses. `SkipJumps` follows `E9`/`EB`/`FF 25` jumps recursively with no depth or cycle limit, and on x86 also through absolute pointers. `DisassembleAndSkip` passes the bytes to `disasm`. Those bytes may already have been patched by another hooking product or by hostile code.
    - Other threads' state: `CONTEXT` `Eip`/`Rip` from `GetThreadContext`, and the Toolhelp snapshot.
-   - In `test-application/`, the arguments that callers pass into hook bodies. For example, `HookNtOpenProcess` dereferences `ClientId` without checking it.
+   - In `mhook-test-app/`, the arguments that callers pass into hook bodies. For example, `HookNtOpenProcess` dereferences `ClientId` without checking it.
 
    Also flag secrets in logs or messages, hard-coded credentials, and missing authorization on any backend-facing action.
 3. **Domain invariants** (`ARCHITECTURE.md` §4–§7):

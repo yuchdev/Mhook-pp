@@ -20,7 +20,7 @@ In MhookPlus a missed bug is corrupted machine code in someone else's process. S
 
 Hooking still reports `TRUE`. The failure shows up later as an access violation or silent wrong results inside `ntdll`/`kernel32`/`ws2_32`, often only on x86 or only on x64.
 
-Today the only test is `test-application/mhook_example`. It has no assertions, so you check its output by eye. It builds only on Windows, so it cannot be run on a macOS/Linux host. Tests must assert observable outcomes: the hook was invoked, the trampoline returns the original result, the original bytes are restored after `Mhook_Unhook`, and a failed hook leaves the target and pointer unchanged. They must also cover both `Win32` and `x64` builds.
+Today the only test is `mhook-test-app`. It has no assertions, so you check its output by eye. It builds only on Windows, so it cannot be run on a macOS/Linux host. Tests must assert observable outcomes: the hook was invoked, the trampoline returns the original result, the original bytes are restored after `Mhook_Unhook`, and a failed hook leaves the target and pointer unchanged. They must also cover both `Win32` and `x64` builds.
 
 ## Key Principles
 

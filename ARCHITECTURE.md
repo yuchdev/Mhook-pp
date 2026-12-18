@@ -6,28 +6,28 @@ This document describes how the library works internally. For usage see [README.
 
 ```
 ┌────────────────────────┐        ┌───────────────────────────┐
-│  Your code / test app  │ calls  │  mhook-lib/mhook.h        │
+│  Your code / test app  │ calls  │  mhook/mhook.h            │
 │  (hook functions)      ├───────►│  Mhook_SetHook / Unhook   │
 └────────────────────────┘        └─────────────┬─────────────┘
                                                 │ implemented by
                                   ┌─────────────▼─────────────┐
-                                  │  mhook-lib/mhook.cpp      │
+                                  │  mhook/src/mhook.cpp      │
                                   │  trampolines, patching,   │
                                   │  thread suspension        │
                                   └─────────────┬─────────────┘
                                                 │ instruction lengths,
                                                 │ RIP-relative detection
                                   ┌─────────────▼─────────────┐
-                                  │  disasm-lib (C)           │
+                                  │  disasm (C)               │
                                   │  Matt Conover's x86/x64   │
                                   │  disassembler             │
                                   └───────────────────────────┘
 ```
 
-- **`mhook/mhook-lib/mhook.h`** declares the public API (`Mhook_SetHook`, `Mhook_Unhook`) and defines `_M_IX86_X64` for either supported architecture.
-- **`mhook/mhook-lib/mhook.cpp`** (~900 lines) holds the whole engine. Everything except the two API functions is `static`.
-- **`mhook/disasm-lib/`** is vendored third-party code. `mhook.cpp` uses only `InitDisassembler`, `GetInstruction` and `CloseDisassembler`, reading `Length`, `Type`, `OperandCount`, `Operands[]` and `X86.*` fields from the returned `INSTRUCTION`. Most of its size is the opcode tables in `disasm_x86_tables.h`.
-- **`test-application/`** is the only test: it hooks five functions in sequence, calls them, and unhooks. It has no assertions, so you check the console output by eye.
+- **`mhook/include/mhook/mhook.h`** declares the public API (`Mhook_SetHook`, `Mhook_Unhook`) and defines `_M_IX86_X64` for either supported architecture.
+- **`mhook/src/mhook.cpp`** (~900 lines) holds the whole engine. Everything except the two API functions is `static`.
+- **`disasm/`** is vendored third-party code. `mhook.cpp` uses only `InitDisassembler`, `GetInstruction` and `CloseDisassembler`, reading `Length`, `Type`, `OperandCount`, `Operands[]` and `X86.*` fields from the returned `INSTRUCTION`. Most of its size is the opcode tables in `disasm_x86_tables.h`.
+- **`mhook-test-app/`** is the only test: it hooks five functions in sequence, calls them, and unhooks. It has no assertions, so you check the console output by eye.
 
 ## 2. Core idea: inline hook with a trampoline
 

@@ -29,7 +29,7 @@ Unlike import-table (IAT) hooking, inline hooking also catches calls made throug
 ## Usage
 
 ```cpp
-#include <mhook.h>
+#include <mhook/mhook.h>
 
 typedef ULONG (WINAPI* _NtClose)(HANDLE);
 
@@ -61,22 +61,23 @@ The hook function must use the same signature and calling convention as the targ
 
 ## Building
 
-Windows only. Requires CMake 3.0+ and a Visual Studio (or compatible) toolchain.
+Windows only. Requires CMake 3.0+ (with CMake 4.0 or newer, also pass `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`) and a Visual Studio (or compatible) toolchain.
 
 ```
-cmake -S . -B build            # add -A x64 or -A Win32 for the Visual Studio generator
+cmake -S . -B build            # add -A x64 or -A Win32 for the Visual Studio generator;
+                               # with CMake >= 4.0 also add -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 cmake --build build --config Debug
 ```
 
-This produces the static library `mhook` and the example executable `mhook_example`. The example hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose`, triggers each one and then unhooks it. Debug builds (`_DEBUG`) write trace output to `OutputDebugString`.
+This produces the static libraries `disasm` and `mhook` and the example executable `mhook-test-app`. The example hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose`, triggers each one and then unhooks it. Debug builds (`_DEBUG`) write trace output to `OutputDebugString`.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `mhook/mhook-lib/` | `mhook.h` (public API) and `mhook.cpp` (the hooking engine) |
-| `mhook/disasm-lib/` | Third-party x86/x64 disassembler by Matt Conover, used to find instruction boundaries |
-| `test-application/` | Example/test program that hooks several system functions |
+| `mhook/include/mhook/`, `mhook/src/` | `mhook.h` (public API) and `mhook.cpp` (the hooking engine) |
+| `disasm/` | Third-party x86/x64 disassembler by Matt Conover (`include/disasm/`, `src/`), used to find instruction boundaries |
+| `mhook-test-app/` | Example/test program that hooks several system functions |
 
 ## How it works, in brief
 

@@ -22,11 +22,11 @@ You are the background reviewer for MhookPlus. You do not work on a single PR. Y
    - unbounded caches
    - missing batching
 
-   In MhookPlus the hot paths are all in `mhook/mhook-lib/mhook.cpp`:
+   In MhookPlus the hot paths are all in `mhook/src/mhook.cpp`:
    - **Stop-the-world window** between `SuspendOtherThreads` and `ResumeOtherThreads` in `Mhook_SetHook`/`Mhook_Unhook`. Every other thread in the process is frozen during it, so any added work stalls the whole process. This includes `SuspendOneThread`'s `Sleep(100)` retry loop (up to 3 tries per colliding thread) and the two Toolhelp snapshot passes.
    - **Trampoline-pool walks**: the `VirtualQuery` spiral in `BlockAlloc` and the linear scans in `FindTrampolineInRange` (`g_pFreeList`) and `TrampolineGet` (`g_pHooks`). Used trampolines are never recycled, so memory grows with every hook/unhook cycle.
    - **Per-call path of a hooked function**: the `E9` jump, the extra `codeJumpToHookFunction` hop when the hook is more than 2 GB away, and the trampoline's jump back.
-   - **Test application**: in `test-application/mhook-test-application.cpp`, flag heavy or re-entrant work inside hook bodies, such as `printf` in `HookHeapAlloc`. In `_DEBUG` builds every `ODPRINTF` does a `malloc` and formats a string.
+   - **Test application**: in `mhook-test-app/src/mhook-test-application.cpp`, flag heavy or re-entrant work inside hook bodies, such as `printf` in `HookHeapAlloc`. In `_DEBUG` builds every `ODPRINTF` does a `malloc` and formats a string.
 5. **License compatibility.** List the license of each direct dependency. Flag copyleft (GPL/AGPL) or unknown licenses that could conflict with how the project is distributed.
 
 ### Report

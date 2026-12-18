@@ -2,7 +2,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include <windows.h>
-#include "disasm.h"
+#include <disasm/disasm.h>
 
 #ifdef NO_SANITY_CHECKS
 #define NDEBUG

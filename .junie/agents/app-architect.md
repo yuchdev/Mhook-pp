@@ -8,17 +8,17 @@ You are the architect for MhookPlus. MhookPlus is a Windows-only (x86/x64) in-pr
 ### Domain model to keep in mind
 
 **Subsystems**
-- `mhook/mhook-lib/mhook.h` holds the entire public API: `BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` and `BOOL Mhook_Unhook(PVOID *ppHookedFunction)`. It also defines `_M_IX86_X64`.
-- `mhook/mhook-lib/mhook.cpp` is the whole engine. Everything except the two API functions is `static`:
+- `mhook/include/mhook/mhook.h` holds the entire public API: `BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` and `BOOL Mhook_Unhook(PVOID *ppHookedFunction)`. It also defines `_M_IX86_X64`.
+- `mhook/src/mhook.cpp` is the whole engine. Everything except the two API functions is `static`:
   - jump following (`SkipJumps`)
   - prologue measurement (`DisassembleAndSkip`)
   - `EmitJump`
   - RIP fix-up (`FixupIPRelativeAddressing`)
   - the trampoline pool (`BlockAlloc`, `TrampolineAlloc`, `FindTrampolineInRange`, `TrampolineGet`, `TrampolineFree`, `ListPrepend`/`ListRemove`)
   - thread freezing (`SuspendOtherThreads`, `SuspendOneThread`, `ResumeOtherThreads`)
-- `mhook/disasm-lib/` is Matt Conover's vendored disassembler. mhook uses only `InitDisassembler`/`GetInstruction`/`CloseDisassembler` plus a few `INSTRUCTION` fields (`Length`, `Type`, operand `OP_IPREL`/`AMD64_REG_RIP`, `X86.Relative/OperandSize/Displacement`). Treat it as third-party code and change it only to fix a decoding bug.
-- `mhook/CMakeLists.txt` builds the static library target `mhook` via `file(GLOB ...)`.
-- `test-application/` builds `mhook_example`. It is the only "test": it hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose`, has no assertions, and links `ws2_32`.
+- `disasm/` is Matt Conover's vendored disassembler. mhook uses only `InitDisassembler`/`GetInstruction`/`CloseDisassembler` plus a few `INSTRUCTION` fields (`Length`, `Type`, operand `OP_IPREL`/`AMD64_REG_RIP`, `X86.Relative/OperandSize/Displacement`). Treat it as third-party code and change it only to fix a decoding bug.
+- `disasm/CMakeLists.txt` builds the static target `disasm`, and `mhook/CMakeLists.txt` builds the static target `mhook` (linking `disasm` PUBLIC), both via `file(GLOB ...)`.
+- `mhook-test-app/` builds `mhook-test-app`. It is the only "test": it hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose`, has no assertions, and links `ws2_32`.
 
 **Private data structures in `mhook.cpp`**
 - `MHOOKS_TRAMPOLINE` has one instance per hook. Fields:

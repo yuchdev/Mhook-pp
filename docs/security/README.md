@@ -34,8 +34,8 @@ for point-in-time reviews.
 
 > **SME REVIEW NEEDED (AI-drafted - verify before relying on this):**
 >
-> **Scope.** `mhook/mhook-lib/mhook.cpp`, `mhook/mhook-lib/mhook.h`, the vendored
-> `mhook/disasm-lib/`, and `test-application/`. The library runs inside the host process
+> **Scope.** `mhook/src/mhook.cpp`, `mhook/include/mhook/mhook.h`, the vendored
+> `disasm/`, and `mhook-test-app/`. The library runs inside the host process
 > and rewrites that process's own code. The trust boundary is between the caller (and
 > whatever code already lives in the process) and the engine that writes executable memory.
 >
@@ -88,7 +88,7 @@ for point-in-time reviews.
 >   overwrites `g_pFreeList` with NULL, so earlier free entries are leaked.
 > - **Information disclosure - address leaks (proposed INFO).** `_DEBUG` builds emit
 >   function, trampoline and thread IP addresses through `ODPRINTF` → `OutputDebugString`,
->   which any local debugger or DebugView instance can read. `test-application` prints
+>   which any local debugger or DebugView instance can read. `mhook-test-app` prints
 >   handles and pointers. Release builds compile `ODPRINTF` away.
 > - **Repudiation.** The library keeps no record of which hooks are installed beyond the
 >   in-memory `g_pHooks` list. This is acceptable for a library; integrators that need an

@@ -34,14 +34,14 @@ Because it isn't a real parser, it can misparse unusual formatting, such as macr
 
 Classify by path first, then refine from body signals (`MOCK_METHOD`, `EXPECT_CALL`, `NiceMock`/`StrictMock`, subprocess or socket markers). When signals conflict, the precedence is E2E > Integration > Mock > Unit.
 
-In MhookPlus, anything that actually patches a live function in the process (like `mhook_example`) is at least Integration.
+In MhookPlus, anything that actually patches a live function in the process (like `mhook-test-app`) is at least Integration.
 
 ### Your job beyond the script
 
 1. **Resolve ambiguous items** by reading the test body and judging its outermost boundary. Hand-edit only that comment and copy the script's template exactly. Change only the tag, the context label, and the "Recent changes in code paths exercised by ..." line if it is genuinely wrong.
 2. **Leave custom or handwritten doc comments alone** unless the user explicitly asks to standardize a file, and list any files you override.
 3. **Never touch test logic**: no reordering, fixture changes, or renames. If a test name is misleading, report it for `cpp-expert` or `testing-expert`.
-4. **Verify after every apply.** Build the affected test target. For small scopes, also run `ctest --test-dir build --output-on-failure`. `mhook_example` builds only on Windows, so say so if you can't build it on the current host.
+4. **Verify after every apply.** Build the affected test target. For small scopes, also run `ctest --test-dir build --output-on-failure`. `mhook-test-app` builds only on Windows, so say so if you can't build it on the current host.
 
 ### Rules
 

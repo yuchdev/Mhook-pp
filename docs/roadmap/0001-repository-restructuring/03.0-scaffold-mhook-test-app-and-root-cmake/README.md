@@ -1,7 +1,7 @@
 # Story 03.0 - Scaffold `mhook-test-app` and rewrite root CMake
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 02.0 (needs the `mhook` target already present at its new root-level path, since the test app links against it and includes `<mhook/mhook.h>`)
 
 ## Scope
@@ -12,10 +12,10 @@ This story creates the root-level `mhook-test-app/` target: a new `mhook-test-ap
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Create the mhook-test-app skeleton](01-create-mhook-test-app-skeleton.md) | ⬜ Not started | 02 |
-| 02 | [Migrate test application sources](02-migrate-test-application-sources.md) | ⬜ Not started | 03 |
-| 03 | [Rewrite root and per-target CMakeLists](03-rewrite-root-and-per-target-cmakelists.md) | ⬜ Not started | 04 |
-| 04 | [Tests](04-tests.md) | ⬜ Not started | - |
+| 01 | [Create the mhook-test-app skeleton](01-create-mhook-test-app-skeleton.md) | ✅ Complete | 02 |
+| 02 | [Migrate test application sources](02-migrate-test-application-sources.md) | ✅ Complete | 03 |
+| 03 | [Rewrite root and per-target CMakeLists](03-rewrite-root-and-per-target-cmakelists.md) | ✅ Complete | 04 |
+| 04 | [Tests](04-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

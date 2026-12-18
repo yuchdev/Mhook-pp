@@ -142,8 +142,8 @@ pasting a spec bills it twice (once in your context, once in theirs):
   ownership/lifetime convention, no bare `catch (...) {}`, unit + mocked-integration tests.
   Also name `CLAUDE.md`: `## Overview` (Windows-only, cannot be compiled on a macOS/Linux
   host), `## Build` (sources are `file(GLOB ...)`ed, so re-run CMake after adding or removing
-  files; `mhook_example` is the only test; `_DEBUG` enables `ODPRINTF` tracing, which is the
-  project's only logging facility), the `disasm-lib/` paragraph (vendored, modify only to
+  files; `mhook-test-app` is the only test; `_DEBUG` enables `ODPRINTF` tracing, which is the
+  project's only logging facility), the `disasm/` paragraph (vendored, modify only to
   fix a disassembly bug) and `## Licensing` (keep the MIT-style header on new Mhook
   sources). If the milestone's `plan.md` carries its own cross-cutting
   guidelines section, name it for the agent to read.
@@ -158,7 +158,7 @@ reasoning are discarded with its context; only its final message persists in the
 message is the only thing you pay to carry forward.
 
 **Security-sensitive tasks:** spawn `security-auditor` on the task spec before
-implementation when the task changes any of the following (all in `mhook/mhook-lib/mhook.cpp`
+implementation when the task changes any of the following (all in `mhook/src/mhook.cpp`
 unless noted):
 
 - memory protection or allocation (`VirtualProtect`, `VirtualAlloc` in `BlockAlloc`, the
@@ -166,7 +166,7 @@ unless noted):
 - code emission or patching (`EmitJump`, the write path of `Mhook_SetHook`/`Mhook_Unhook`,
   `FixupIPRelativeAddressing`);
 - decoding of target bytes (`SkipJumps`, `DisassembleAndSkip`, or anything in
-  `mhook/disasm-lib/`);
+  `disasm/`);
 - thread suspension (`SuspendOtherThreads`, `SuspendOneThread`).
 
 It writes its threat model to `docs/security/YYYY-MM-DD-<feature>.md`. A BLOCK verdict
@@ -217,8 +217,8 @@ do not spawn an agent that can only find nothing.** Each gate is module-scoped, 
 | Task touches docs / public API                                              | `/link-check docs/` - inbound references still resolve.           |
 
 No coverage or dependency-audit gate row applies to MhookPlus. The repository has no
-coverage tooling or test framework (`mhook_example` is run manually). Its only dependency
-is the vendored `mhook/disasm-lib/`, compiled from source; there is no `vcpkg.json`,
+coverage tooling or test framework (`mhook-test-app` is run manually). Its only dependency
+is the vendored `disasm/`, compiled from source; there is no `vcpkg.json`,
 `conanfile`, or `FetchContent` pin to audit.
 
 ### Step 7 - record the task, then check the story

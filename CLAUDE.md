@@ -8,30 +8,32 @@ MhookPlus is a CMake-based fork of Mhook, a Windows x86/x64 API hooking library 
 
 ## Build
 
-Top-level `CMakeLists.txt` adds two subdirectories. Build on Windows with a Visual Studio toolchain (or a MinGW cross-compiler):
+Top-level `CMakeLists.txt` adds three subdirectories (`disasm`, `mhook`, `mhook-test-app`). Build on Windows with a Visual Studio toolchain (or a MinGW cross-compiler):
 
 ```
-cmake -S . -B build            # add -A x64 or -A Win32 for the Visual Studio generator
+cmake -S . -B build            # add -A x64 or -A Win32 for the Visual Studio generator;
+                               # with CMake >= 4.0 also add -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 cmake --build build --config Debug
 ```
 
-- `mhook/` → static library target `mhook` (globs `disasm-lib/*.c` and `mhook-lib/mhook.cpp`).
-- `test-application/` → executable `mhook_example` (hooks `NtOpenProcess` and several Winsock calls and exercises them); it is the only test, with no test framework or lint config. Run it manually.
+- `disasm/` → static library target `disasm` (globs `src/*.c`; headers in `include/disasm/`, included as `<disasm/disasm.h>`).
+- `mhook/` → static library target `mhook` (globs `src/mhook.cpp`; public header `include/mhook/mhook.h`, included as `<mhook/mhook.h>`); links `disasm` PUBLIC.
+- `mhook-test-app/` → executable `mhook-test-app` (`mhook-test-app.exe`; source `src/mhook-test-application.cpp`; hooks `NtOpenProcess` and several Winsock calls and exercises them); it is the only test, with no test framework or lint config. Run it manually.
 - Sources are picked up with `file(GLOB ...)`, so re-run CMake after adding or removing files.
 - `_DEBUG` builds enable `ODPRINTF` (OutputDebugString tracing) in `mhook.cpp`.
 
 ## Architecture
 
-The public API is two functions in `mhook/mhook-lib/mhook.h`: `Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` and `Mhook_Unhook(PVOID *ppHookedFunction)`. Callers pass a pointer to their function pointer; on success it is rewritten to point at the trampoline, which calls the original code.
+The public API is two functions in `mhook/include/mhook/mhook.h`: `Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` and `Mhook_Unhook(PVOID *ppHookedFunction)`. Callers pass a pointer to their function pointer; on success it is rewritten to point at the trampoline, which calls the original code.
 
-`mhook-lib/mhook.cpp` is the whole library (single file):
+`mhook/src/mhook.cpp` is the whole library (single file):
 - **Trampoline struct (`MHOOKS_TRAMPOLINE`)** holds the jump-to-hook code, the relocated copy of the overwritten original bytes plus a jump back, and an untouched copy of the original bytes (used by unhook). Trampolines are carved from 4 KB blocks allocated near the target (`BlockAlloc`, `TrampolineAlloc`) so that 5-byte relative jumps (`MHOOK_JMPSIZE`) can reach on x64; unused ones live on a free list (`g_pFreeList`), in-use ones on `g_pHooks`. All global state is guarded by a critical section.
 - **Hook placement** (`Mhook_SetHook`): `SkipJumps` follows existing jump stubs to the real function body, `DisassembleAndSkip` uses the bundled disassembler to find whole-instruction boundaries covering at least 5 bytes, and `FixupIPRelativeAddressing` patches RIP-relative operands (x64) in the relocated copy. Limits: `MHOOKS_MAX_CODE_BYTES` (32) and `MHOOKS_MAX_RIPS` (4).
 - **Thread safety**: `SuspendOtherThreads` enumerates threads via Toolhelp (dynamically bound from kernel32) and suspends them, checking whether any instruction pointer lies in the bytes being patched (if so, it resumes, sleeps 100 ms and retries up to 3 times, then gives up on that thread), before writing; `ResumeOtherThreads` undoes this. Suspension failures are ignored. Unhooked trampolines are intentionally leaked (never reused) because a thread may still return into them.
 
 See `README.md` (purpose, usage) and `ARCHITECTURE.md` (detailed design) for more.
 
-`disasm-lib/` is Matt Conover's third-party x86/x64 disassembler (C, ~10k lines, mostly tables in `disasm_x86_tables.h`). Treat it as vendored: it is only used by `DisassembleAndSkip` for instruction lengths and RIP-relative detection, so avoid modifying it unless fixing a disassembly bug.
+`disasm/` is Matt Conover's third-party x86/x64 disassembler (C, ~10k lines, mostly tables in `disasm_x86_tables.h`). Treat it as vendored: it is only used by `DisassembleAndSkip` for instruction lengths and RIP-relative detection, so avoid modifying it unless fixing a disassembly bug.
 
 ## Licensing
 

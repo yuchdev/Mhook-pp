@@ -20,7 +20,7 @@
 
 #include <WS2tcpip.h>
 
-#include <mhook.h>
+#include <mhook/mhook.h>
 #include <stdio.h>
 #include <Windows.h>
 

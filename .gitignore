@@ -267,3 +267,4 @@ GPATH
 .junie/logs/
 .env
 .env.*
+.claude/state/

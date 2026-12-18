@@ -191,7 +191,7 @@ budget allows, else reschedule.
 **MhookPlus exit gates:** MhookPlus defines no gates beyond "full suite green +
 `/pr-review`" (which already runs `security-auditor`). Do not invent extra gates. In this
 repository, "full suite" means a Windows build of the `mhook` library and the
-`mhook_example` executable, followed by a run of `mhook_example`. There is no CTest or test
+`mhook-test-app` executable, followed by a run of `mhook-test-app`. There is no CTest or test
 framework, and nothing builds on a macOS/Linux host. Code under `#ifdef _M_IX86` /
 `_M_X64` is exercised only by a build for that architecture (`-A Win32` / `-A x64`).
 Record which architectures were actually built and run in the gate-status line.
@@ -340,7 +340,7 @@ FAIL, CRITICAL security finding, `/pr-review` unresolved) stops the **milestone*
 loop, not just the story: a milestone must never advance past a story that could not
 pass its own gates.
 
-MhookPlus defines no different bar for "story complete" or "milestone complete": the `implement-story.md` defaults apply. The repository has no coverage floor, CI, or deployment stage. "Full unit suite green" is satisfied by the Windows build plus `mhook_example` run described under the exit gates above.
+MhookPlus defines no different bar for "story complete" or "milestone complete": the `implement-story.md` defaults apply. The repository has no coverage floor, CI, or deployment stage. "Full unit suite green" is satisfied by the Windows build plus `mhook-test-app` run described under the exit gates above.
 
 ---
 
