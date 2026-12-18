@@ -29,7 +29,7 @@ Unlike import-table (IAT) hooking, inline hooking also catches calls made throug
 ## Usage
 
 ```cpp
-#include <mhook.h>
+#include <mhook/mhook.h>
 
 typedef ULONG (WINAPI* _NtClose)(HANDLE);
 
