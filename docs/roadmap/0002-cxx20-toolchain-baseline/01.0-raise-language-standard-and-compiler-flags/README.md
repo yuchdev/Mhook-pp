@@ -1,7 +1,7 @@
 # Story 01.0 - Raise language standard and compiler flags
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** [docs/roadmap/0001-repository-restructuring/plan.md](/docs/roadmap/0001-repository-restructuring/plan.md) (needs the root-level `disasm/`, `mhook/`, `mhook-test-app/` `CMakeLists.txt` files already in place to edit)
 
 ## Scope

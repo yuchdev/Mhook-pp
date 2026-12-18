@@ -4,7 +4,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
-| 01.0 | Raise language standard and compiler flags | 🔶 In progress (3/3 tasks, review pending) | ⬜ |
+| 01.0 | Raise language standard and compiler flags | ✅ Complete | ✅ clean x64+Win32 build, 0 warnings at `/W4 /WX`; output parity 30 runs/arch |
 | 02.0 | Static analysis and formatting gate alignment | ⬜ Not started | ⬜ |
 | 03.0 | Sanitizer-enabled Debug configuration | ⬜ Not started | ⬜ |
 
@@ -16,14 +16,21 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - **2026-12-18, Phase R - C++20 implies `/permissive-`:** with `cxx_std_20`, MSVC rejects `char* ip = "localhost"` (C2440) in `mhook-test-application.cpp`, so 01.0/01 ("no source file modified") cannot build alone. Disposition: a minimal `const char*` fix lands with 01.0/01 as its precursor, with no behaviour change.
 - **2026-12-18, Phase R - measured `/W4` fixups:** `mhook.cpp` is clean on x64. On Win32 it has C4310 (constant truncation at lines 409-410, in the x64 range arithmetic of `TrampolineAlloc`) and C4100 (unused `FixupIPRelativeAddressing` parameters). The test app has C4477 printf-format mismatches at lines 83 and 113. All are fixable without behaviour change, and the C4310 truncation is pre-existing Win32 behaviour, which is kept and flagged for milestone 0005.
 - **2026-12-18, Phase R - gaps:** no 0002 task raises the root `cmake_minimum_required(VERSION 3.4)`, despite 0001's note. It is left as is (not added to scope), and builds keep `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`. `clang-format`/`clang-tidy` come from the VS 2022 bundled LLVM (`VC/Tools/Llvm/x64/bin`), as neither is on `PATH`.
+- **2026-12-18, for milestone 0005 (from 01.0 security review):** (1) make `TrampolineAlloc`'s range code architecture-specific. On x86, rel32 reaches any address, so the truncated x64 window only restricts placement for no reason; it is harmless, but the C4310 pragma should be removed with it. (2) `BlockAlloc`'s alternating search stops when one side leaves the window even if the other side has room, and its pointer arithmetic can go below 0 (UB). Test Win32 large-address-aware with a hook target above 2 GB. (3) Review the disasm C4245 sites on the displacement path feeding `FixupIPRelativeAddressing` once. (4) Consider `DISASM_SUPPRESSERRORS` in `DisassembleAndSkip`, so disasm's ANOMALY/ERROR `printf`s stop writing to the host's stdout, and drop `DISASM_DISASSEMBLE` outside `_DEBUG`. (5) Decide the MinGW `-Werror` policy for disasm (non-MSVC branch never built; no `-Wno-*` counterpart to the `/wd` list). Minimum toolset: the `/wd` list uses IDs from MSVC 14.44 (VS 2022 17.14); older compilers ignore unknown IDs.
+- **2026-12-18, format-gate ruling (user):** `mhook/src/mhook.cpp` (1111 `clang-format` violations), `mhook-test-app/src/mhook-test-application.cpp` (178) and `mhook/include/mhook/mhook.h` (61) predate `.clang-format`. They are not reformatted. Instead the gate scripts carry a commented exclusion list for these 3 legacy files (plus `disasm/**`), and each rewrite milestone (0005-0007) removes its file as it lands. The scripts are also scoped to product directories, so the `.claude/`/`.junie/` skill example files are not gated.
+- **2026-12-18, 02.0/02 spec erratum:** the task's script templates exclude only `disasm_x86_tables.h`, but the plan, the story README key constraint and 02.0/01's doc text all require excluding all of `disasm/**`. The README wins, so the scripts exclude `disasm/**`.
 
 ## Task details
 
-### Story 01.0 - Raise language standard and compiler flags (⬜ Not started)
+### Story 01.0 - Raise language standard and compiler flags (✅ 2026-12-18)
 
-**Delivered:** Not yet — see [README.md](01.0-raise-language-standard-and-compiler-flags/README.md) for planned scope.
+**Delivered:**
+- `target_compile_features(PUBLIC cxx_std_20)` on `mhook` and `mhook-test-app`, never on `disasm`, plus the C2440 `const char*` precursor fix; commit `08503a1`.
+- `/W4 /WX` (else `-Wall -Wextra -Werror`) PRIVATE on all three targets, and disasm's commented 12-entry `/wd` list. Behaviour-preserving fixes, each tagged with its warning: in `mhook.cpp`, `_MSC_VER`-guarded push/pop for C4324 at the `disasm.h` include and C4310 in `TrampolineAlloc`, and `UNREFERENCED_PARAMETER` in the x86 branch of `FixupIPRelativeAddressing`. In the test app, `(int)`/`(void*)` printf casts (C4477) and unused `argc`/`argv` (C4100). Commit `ac4edba`.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:** Clean VS 2022 Debug builds on x64 and Win32: 0 warnings, 0 errors, stable across a fresh build directory. Both C++ targets compile with `LanguageStandard=stdcpp20`. Output parity is 30 runs per architecture: non-`HeapAlloc`/`NtClose` lines are identical to the 0001 baseline in 60/60 runs, and the counts are within the old binary's variance. `/verify-task` PASS (task 02). `/pr-review` APPROVE: feature LGTM, with all edits confirmed bit-identical on x86 and x64. Security PASS, with no code-generation change; follow-ups are recorded above for 0005.
+
+**Reconciliation note:** 01.0/01 *consumed*, with the C2440 precursor fix added (Phase R). 01.0/02's "suppression scoped to the tables file only" is *superseded* for disasm by the user's `/wd` ruling. 01.0/03's "byte-identical output" is read as normalized parity, per 0001's Notes & decisions. The non-MSVC `-Wall -Wextra -Werror` branch is documented but was never built, as the plan expects.
 
 ### Story 02.0 - Static analysis and formatting gate alignment (⬜ Not started)
 
