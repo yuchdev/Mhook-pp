@@ -14,3 +14,10 @@ if (MSVC)
 else ()
   target_compile_options(${TARGET} PRIVATE -Wall -Wextra -Werror)
 endif ()
+
+# Opt-in MSVC AddressSanitizer, Debug only (milestone 0002; docs/dev/sanitizers.md).
+if (MHOOK_ENABLE_ASAN AND MSVC)
+  target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Debug>:/fsanitize=address>)
+  # ASan-instrumented objects make the linker ignore /INCREMENTAL (LNK4300); say so explicitly.
+  target_link_options(${TARGET} PRIVATE $<$<CONFIG:Debug>:/INCREMENTAL:NO>)
+endif ()

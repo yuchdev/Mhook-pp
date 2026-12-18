@@ -15,3 +15,8 @@ if (MSVC)
 else ()
   target_compile_options(${TARGET} PRIVATE -Wall -Wextra -Werror)
 endif ()
+
+# Opt-in MSVC AddressSanitizer, Debug only (milestone 0002; docs/dev/sanitizers.md).
+if (MHOOK_ENABLE_ASAN AND MSVC)
+  target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Debug>:/fsanitize=address>)
+endif ()

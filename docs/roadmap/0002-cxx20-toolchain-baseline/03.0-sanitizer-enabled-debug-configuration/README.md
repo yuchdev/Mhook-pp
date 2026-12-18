@@ -12,8 +12,8 @@ This story adds an opt-in CMake option, `MHOOK_ENABLE_ASAN`, that when set turns
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Add ASan/UBSan Debug preset](01-add-asan-ubsan-debug-preset.md) | ⬜ Not started | 02 |
-| 02 | [Document sanitizer usage](02-document-sanitizer-usage.md) | ⬜ Not started | 03 |
+| 01 | [Add ASan/UBSan Debug preset](01-add-asan-ubsan-debug-preset.md) | ✅ Complete | 02 |
+| 02 | [Document sanitizer usage](02-document-sanitizer-usage.md) | ✅ Complete | 03 |
 | 03 | [Tests](03-tests.md) | ⬜ Not started | - |
 
 ## Key constraints
