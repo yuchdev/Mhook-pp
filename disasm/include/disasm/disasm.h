@@ -16,7 +16,7 @@ extern "C" {
 
 #include <windows.h>
 #include <stdio.h>
-#include "misc.h"
+#include <disasm/misc.h>
 
 typedef signed char S8;
 typedef unsigned char U8;
@@ -444,7 +444,7 @@ typedef struct _ARCHITECTURE_FORMAT
 #define DISASSEMBLER_INITIALIZED 0x1234566F
 #define INSTRUCTION_INITIALIZED 0x1234567F
 
-#include "disasm_x86.h"
+#include <disasm/disasm_x86.h>
 
 typedef struct DECLSPEC_ALIGN(16) _S128
 {

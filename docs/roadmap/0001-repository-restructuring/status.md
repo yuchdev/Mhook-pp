@@ -4,7 +4,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
-| 01.0 | Scaffold the `disasm` library layout | 🔶 In progress (2/4 tasks) | ⬜ |
+| 01.0 | Scaffold the `disasm` library layout | 🔶 In progress (3/4 tasks) | ⬜ |
 | 02.0 | Scaffold the `mhook` library layout | ⬜ Not started | ⬜ |
 | 03.0 | Scaffold `mhook-test-app` and rewrite root CMake | ⬜ Not started | ⬜ |
 

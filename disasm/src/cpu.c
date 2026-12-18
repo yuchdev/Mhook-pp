@@ -1,5 +1,5 @@
 // Copyright (C) 2003, Matt Conover (mconover@gmail.com)
-#include "cpu.h"
+#include <disasm/cpu.h>
 #include <assert.h>
 
 // NOTE: this assumes default scenarios (i.e., we assume CS/DS/ES/SS and flat

@@ -1,5 +1,5 @@
 // Copyright (C) 2002, Matt Conover (mconover@gmail.com)
-#include "misc.h"
+#include <disasm/misc.h>
 
 BOOL IsHexChar(BYTE ch)
 {

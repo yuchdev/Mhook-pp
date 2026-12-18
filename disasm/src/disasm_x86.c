@@ -1,8 +1,8 @@
 // Copyright (C) 2004, Matt Conover (mconover@gmail.com)
 #undef NDEBUG
 #include <assert.h>
-#include "disasm.h"
-#include "cpu.h"
+#include <disasm/disasm.h>
+#include <disasm/cpu.h>
 
 // Since addresses are internally represented as 64-bit, we need to specially handle
 // cases where IP + Displacement wraps around for 16-bit/32-bit operand size
@@ -22,7 +22,7 @@
 #define DISASM_OUTPUT(x)
 #endif
 
-#include "disasm_x86_tables.h"
+#include <disasm/disasm_x86_tables.h>
 
 #ifdef _WIN64
 #pragma warning(disable:4311 4312)

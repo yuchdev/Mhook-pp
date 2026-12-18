@@ -7,7 +7,7 @@ extern "C" {
 #include <windows.h>
 #pragma pack(push,1)
 
-#include "misc.h"
+#include <disasm/misc.h>
 
 ////////////////////////////////////////////////////////
 // System descriptors
