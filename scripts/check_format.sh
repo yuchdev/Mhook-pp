@@ -5,7 +5,7 @@
 # Usage:   scripts/check_format.sh            (from anywhere inside the repo)
 # Exit:    0  every gated file is clean, or there is nothing to check
 #          1  at least one file has a formatting violation
-#          2  clang-format could not be found
+#          2  clang-format could not be found, or $CLANG_FORMAT does not run
 #
 # Tool lookup: $CLANG_FORMAT, then clang-format on PATH, then the LLVM bundled
 # with the latest Visual Studio (found via vswhere).
@@ -49,7 +49,9 @@ find_clang_format() {
     local vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
     if [[ -x "$vswhere" ]]; then
         local vs candidate
-        vs=$("$vswhere" -latest -products '*' -property installationPath | tr -d '\r')
+        vs=$("$vswhere" -latest -products '*' \
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 \
+            -property installationPath | tr -d '\r')
         candidate="$(cygpath -u "$vs" 2>/dev/null || echo "$vs")/VC/Tools/Llvm/x64/bin/clang-format.exe"
         if [[ -n "$vs" && -x "$candidate" ]]; then
             echo "$candidate"
@@ -64,13 +66,18 @@ if ! clang_format=$(find_clang_format); then
         "or install the VS 'C++ Clang tools for Windows' component)" >&2
     exit 2
 fi
+# An explicit CLANG_FORMAT (or any lookup result) must actually run.
+if ! clang_format_version=$("$clang_format" --version 2>/dev/null | tr -d '\r'); then
+    echo "check_format: '$clang_format' is not a working clang-format (check CLANG_FORMAT)" >&2
+    exit 2
+fi
 
 files=()
 while IFS= read -r f; do
     case "$f" in
         *.c | *.cc | *.cpp | *.cxx | *.h | *.hh | *.hpp | *.hxx | *.inl) files+=("$f") ;;
     esac
-done < <(git ls-files -- "${product_dirs[@]}" "${excludes[@]}")
+done < <(git -c core.quotePath=false ls-files -- "${product_dirs[@]}" "${excludes[@]}")
 
 if [[ ${#files[@]} -eq 0 ]]; then
     echo "check_format: no gated files (product dirs: ${product_dirs[*]}; all current" \
@@ -78,7 +85,7 @@ if [[ ${#files[@]} -eq 0 ]]; then
     exit 0
 fi
 
-echo "check_format: $("$clang_format" --version | tr -d '\r')"
+echo "check_format: $clang_format_version"
 status=0
 for f in "${files[@]}"; do
     if ! "$clang_format" --style=file --dry-run --Werror "$f"; then

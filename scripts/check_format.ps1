@@ -4,7 +4,7 @@
 # Usage:   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check_format.ps1
 # Exit:    0  every gated file is clean, or there is nothing to check
 #          1  at least one file has a formatting violation
-#          2  clang-format could not be found
+#          2  clang-format could not be found, or $env:CLANG_FORMAT does not run
 #
 # Tool lookup: $env:CLANG_FORMAT, then clang-format on PATH, then the LLVM
 # bundled with the latest Visual Studio (found via vswhere).
@@ -43,7 +43,9 @@ function Find-ClangFormat {
     if ($onPath) { return $onPath.Source }
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (Test-Path $vswhere) {
-        $vs = & $vswhere -latest -products '*' -property installationPath
+        $vs = & $vswhere -latest -products '*' `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
         if ($vs) {
             $candidate = Join-Path $vs 'VC\Tools\Llvm\x64\bin\clang-format.exe'
             if (Test-Path $candidate) { return $candidate }
@@ -58,9 +60,22 @@ if (-not $clangFormat) {
         "or install the VS 'C++ Clang tools for Windows' component)")
     exit 2
 }
+# An explicit CLANG_FORMAT (or any lookup result) must actually run.
+$clangFormatVersion = $null
+try {
+    $clangFormatVersion = (& $clangFormat --version 2>$null) -join ' '
+    if ($LASTEXITCODE -ne 0) { $clangFormatVersion = $null }
+}
+catch {
+    $clangFormatVersion = $null
+}
+if (-not $clangFormatVersion) {
+    [Console]::Error.WriteLine("check_format: '$clangFormat' is not a working clang-format (check CLANG_FORMAT)")
+    exit 2
+}
 
 $extensions = @('.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.hxx', '.inl')
-$files = @(git ls-files -- @productDirs @excludes |
+$files = @(git -c core.quotePath=false ls-files -- @productDirs @excludes |
     Where-Object { $extensions -contains [IO.Path]::GetExtension($_).ToLowerInvariant() })
 
 if ($files.Count -eq 0) {
@@ -69,7 +84,7 @@ if ($files.Count -eq 0) {
     exit 0
 }
 
-Write-Output "check_format: $(& $clangFormat --version)"
+Write-Output "check_format: $clangFormatVersion"
 $failed = $false
 foreach ($f in $files) {
     # clang-format writes violations to stderr; let them go straight to the
