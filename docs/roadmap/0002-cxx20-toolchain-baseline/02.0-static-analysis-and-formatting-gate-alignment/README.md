@@ -13,8 +13,8 @@ The repo already has `.clang-format` and `.clang-tidy` at root (confirmed presen
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
 | 01 | [Update clang-format and clang-tidy for C++20](01-update-clang-format-clang-tidy-for-cxx20.md) | ✅ Complete | 02 |
-| 02 | [Add format and tidy check scripts](02-add-format-and-tidy-check-scripts.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 02 | [Add format and tidy check scripts](02-add-format-and-tidy-check-scripts.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

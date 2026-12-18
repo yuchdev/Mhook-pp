@@ -157,9 +157,9 @@ reformatted**. The counts below are clang-format 19.1.5 violations:
 
 | File | Violations | Removed from the exclusion list by |
 |---|---|---|
-| `mhook/src/mhook.cpp` | 1111 | the rewrite milestone that replaces it (0005-0007) |
-| `mhook/include/mhook/mhook.h` | 61 | the rewrite milestone that replaces it (0005-0007) |
-| `mhook-test-app/src/mhook-test-application.cpp` | 178 | the rewrite milestone that replaces it (0005-0007) |
+| `mhook/src/mhook.cpp` | 1111 | 0005 (mhook core engine rewrite) |
+| `mhook/include/mhook/mhook.h` | 61 | 0006 (mhook public API) |
+| `mhook-test-app/src/mhook-test-application.cpp` | 178 | 0007 (test app modernization) |
 
 This exclusion lives **only** in the format gate scripts (story 02.0, task 02).
 It is deliberately not in `.clang-format-ignore`, so `clang-format -i` in an
@@ -184,8 +184,9 @@ is excluded from both tools:
   prints nothing, whether you pass a relative or an absolute path.
 - **clang-tidy**: `ExcludeHeaderFilterRegex` (see "Header diagnostics" above)
   hides diagnostics from disasm headers that are pulled in by our code. The gate
-  scripts (task 02) must also never pass `disasm/src/*.c` to clang-tidy as main
-  files.
+  scripts never pass `disasm/` files to clang-tidy as main files: they only
+  analyse the product directories and also carry a `:(exclude)disasm/**`
+  pathspec.
 
 `disasm-pp` (new, genuinely our own C++20 code, introduced in milestone 0004)
 is **not** excluded. It gets full formatting and tidy treatment, like `mhook`
@@ -193,5 +194,97 @@ and `mhook-test-app`. None of the patterns above match `disasm-pp/`.
 
 ## Running the gate scripts
 
-*Placeholder: filled in by story 02.0, task 02 (`scripts/check_format.sh` /
-`scripts/check_format.ps1`).*
+Four check-only scripts in `scripts/` wrap the commands above. Each `.sh` has
+a `.ps1` twin with the same file selection, exclusions and exit codes. Run them
+from anywhere inside the repo, because they `cd` to the repo root first.
+
+```bash
+scripts/check_format.sh
+scripts/check_tidy.sh
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check_format.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check_tidy.ps1
+```
+
+Neither script ever modifies a source file. The format gate uses `--dry-run`,
+and the tidy gate never passes `--fix`.
+
+### File selection
+
+Both gates take files from `git ls-files`, limited to the product directories.
+That list is one variable at the top of each script (`product_dirs` /
+`$productDirs`, currently `mhook` and `mhook-test-app`). Later milestones
+append their directories there, such as `disasm-pp` in 0004. Each script keeps
+all of its exclusions in one `excludes` / `$excludes` list of git
+`:(exclude)` pathspecs:
+
+| Exclusion | Format gate | Tidy gate |
+|---|---|---|
+| `disasm/**` (vendored, frozen) | yes | yes |
+| The 3 legacy files (see above) | yes | **no** |
+
+Untracked files are not checked. A new file is gated once it is added, or
+marked with `git add -N`.
+
+### Tool lookup
+
+Each script finds its tool in this order:
+
+1. the `CLANG_FORMAT` / `CLANG_TIDY` environment variable;
+2. `clang-format` / `clang-tidy` on `PATH`;
+3. the LLVM bundled with the latest Visual Studio, located via `vswhere`.
+
+On the reference machine, step 3 applies, so no `PATH` change is needed.
+
+### `check_format.sh` / `check_format.ps1` (failing gate)
+
+These scripts run `clang-format --style=file --dry-run --Werror` on every
+selected `.c`/`.cc`/`.cpp`/`.cxx`/`.h`/`.hh`/`.hpp`/`.hxx`/`.inl` file.
+
+| Exit | Meaning |
+|---|---|
+| 0 | All selected files are clean, or there is nothing to check. |
+| 1 | At least one file has a formatting violation. Each failing file is printed as `FAIL`. |
+| 2 | clang-format was not found. |
+
+The selection is currently **empty**, because the only product sources are the
+three legacy files. The scripts then print `no gated files ... nothing to check`
+and exit 0. This is expected until the first post-rewrite file lands.
+
+### `check_tidy.sh` / `check_tidy.ps1` (informational gate)
+
+These scripts do the following:
+
+1. Configure `build-tidy/` with Ninja to get `compile_commands.json`, using the
+   command from "Generating a compile database". Configure runs inside a VS
+   developer environment (`vcvars64.bat`, found via `vswhere`) unless `cl.exe`
+   and `ninja` are already on `PATH`. Only configure runs; nothing is built.
+2. Run clang-tidy on every selected `.c`/`.cc`/`.cpp`/`.cxx` file. A
+   `--header-filter` also covers headers in the product directories, such as
+   `mhook.h`, while `.clang-tidy`'s `ExcludeHeaderFilterRegex` still drops
+   `disasm/` headers.
+3. Write the full output to `build-tidy/clang-tidy-report.txt` and print the
+   total finding count plus a count per file.
+
+| Exit | Meaning |
+|---|---|
+| 0 | clang-tidy ran. Findings are reported but **do not fail** the run. |
+| 1 | Tooling failure: configure failed, no compile database was generated, clang-tidy crashed, or there were compile errors. |
+| 2 | clang-tidy or Visual Studio was not found. |
+
+**Why informational, and why the legacy files are included.** Story 02.0 only
+requires the tidy gate to run without a tooling error. The three legacy files
+are today's only C++ sources. Excluding them, as the format gate does, would
+leave nothing to analyse and the gate would prove nothing. So the tidy gate
+analyses them, and the findings are expected pre-rewrite noise, not a blocker.
+On the milestone-0001 tree, with clang-tidy 19.1.5, there are 868 findings:
+
+- 651 in `mhook.cpp`;
+- 210 in `mhook-test-application.cpp`;
+- 7 in `mhook.h`;
+- 0 from `disasm/`.
+
+The rewrite milestones (0005-0007) reduce them as each file converts.
+Milestone 0008 (CI) decides when tidy findings start failing the gate.
