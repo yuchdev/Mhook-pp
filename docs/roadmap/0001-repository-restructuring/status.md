@@ -4,7 +4,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
-| 01.0 | Scaffold the `disasm` library layout | 🔶 In progress (3/4 tasks) | ⬜ |
+| 01.0 | Scaffold the `disasm` library layout | ✅ Complete | ✅ standalone `disasm` build x64+Win32; blob diff vs `ed8cf95` |
 | 02.0 | Scaffold the `mhook` library layout | ⬜ Not started | ⬜ |
 | 03.0 | Scaffold `mhook-test-app` and rewrite root CMake | ⬜ Not started | ⬜ |
 
@@ -19,11 +19,16 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 ## Task details
 
-### Story 01.0 - Scaffold the `disasm` library layout (⬜ Not started)
+### Story 01.0 - Scaffold the `disasm` library layout (✅ 2026-12-18)
 
-**Delivered:** Not yet — see [README.md](01.0-scaffold-disasm-layout/README.md) for planned scope.
+**Delivered:**
+- 9 vendored files moved with `git mv` (all R100) from `mhook/disasm-lib/` to `disasm/src/` (4 `.c`) and `disasm/include/disasm/` (5 `.h`); commit `bb52f9c`.
+- 9 same-directory includes rewritten to `<disasm/x.h>`; `disasm/CMakeLists.txt` defines static target `disasm` with a PUBLIC `include/` path; commit `2a3680b`.
+- `mhook/disasm-lib/` removed (no tracked or on-disk files left).
 
-**Tests / gate:** Not yet — see the story's final `04-tests.md` task.
+**Tests / gate:** Standalone `disasm` build via a scratch root, VS 2022 Debug, x64 and Win32: 0 errors, unique warning set identical to the `ed8cf95` baseline (9 on x64, 7 on Win32). All 9 files have zero non-include line differences vs `ed8cf95`; zero quoted disasm-header includes remain. `/verify-task` PASS (task 03); `/pr-review` APPROVE (feature LGTM, security PASS with no HIGH/CRITICAL).
+
+**Reconciliation note:** 01.0/03's success criterion says "exactly 7" rewritten include lines, but its Files section enumerates 9 (the actual count); this is a spec erratum, and the task's spec is otherwise *consumed* as written. 01.0/04 test 1 (repo-root build) was run through a scratch root, per the interim-builds decision above.
 
 ### Story 02.0 - Scaffold the `mhook` library layout (⬜ Not started)
 
