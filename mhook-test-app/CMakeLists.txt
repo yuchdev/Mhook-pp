@@ -1,8 +1,7 @@
-set(TARGET mhook_example)
+set(TARGET mhook-test-app)
 
-file(GLOB SOURCES *.cpp *.h)
- 
-include_directories(${CMAKE_SOURCE_DIR}/mhook/mhook-lib )
+file(GLOB SOURCES src/*.cpp include/mhook-test-app/*.h)
+
 add_executable(${TARGET} ${SOURCES})
 
 target_link_libraries(${TARGET} mhook ws2_32)

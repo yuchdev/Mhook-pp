@@ -14,8 +14,8 @@ This story creates the root-level `mhook-test-app/` target: a new `mhook-test-ap
 |----|----------|--------|--------|
 | 01 | [Create the mhook-test-app skeleton](01-create-mhook-test-app-skeleton.md) | ✅ Complete | 02 |
 | 02 | [Migrate test application sources](02-migrate-test-application-sources.md) | ✅ Complete | 03 |
-| 03 | [Rewrite root and per-target CMakeLists](03-rewrite-root-and-per-target-cmakelists.md) | ⬜ Not started | 04 |
-| 04 | [Tests](04-tests.md) | ⬜ Not started | - |
+| 03 | [Rewrite root and per-target CMakeLists](03-rewrite-root-and-per-target-cmakelists.md) | ✅ Complete | 04 |
+| 04 | [Tests](04-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 
