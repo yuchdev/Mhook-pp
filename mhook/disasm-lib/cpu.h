@@ -4,9 +4,9 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#include <windows.h>
 #pragma pack(push,1)
 
-#include <windows.h>
 #include "misc.h"
 
 ////////////////////////////////////////////////////////
