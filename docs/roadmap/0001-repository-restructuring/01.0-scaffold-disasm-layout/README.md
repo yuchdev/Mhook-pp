@@ -11,8 +11,8 @@ This story creates the root-level `disasm/` target: a new `disasm/src/` and `dis
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Create the disasm directory skeleton](01-create-disasm-directory-skeleton.md) | ⬜ Not started | 02 |
-| 02 | [Migrate disasm sources and headers](02-migrate-disasm-sources-and-headers.md) | ⬜ Not started | 03 |
+| 01 | [Create the disasm directory skeleton](01-create-disasm-directory-skeleton.md) | ✅ Complete | 02 |
+| 02 | [Migrate disasm sources and headers](02-migrate-disasm-sources-and-headers.md) | ✅ Complete | 03 |
 | 03 | [Rewrite internal includes to disasm style](03-rewrite-internal-includes-to-disasm-style.md) | ⬜ Not started | 04 |
 | 04 | [Tests](04-tests.md) | ⬜ Not started | - |
 
