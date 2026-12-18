@@ -4,7 +4,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
-| 01.0 | Raise language standard and compiler flags | 🔶 In progress (1/3 tasks) | ⬜ |
+| 01.0 | Raise language standard and compiler flags | 🔶 In progress (3/3 tasks, review pending) | ⬜ |
 | 02.0 | Static analysis and formatting gate alignment | ⬜ Not started | ⬜ |
 | 03.0 | Sanitizer-enabled Debug configuration | ⬜ Not started | ⬜ |
 
