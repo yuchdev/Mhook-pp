@@ -1,0 +1,229 @@
+---
+# Enable ALL the things! Except not really
+# Every check, option and setting below is explained in
+# docs/dev/clang_tooling.md; change both together (CTest
+# docs__07_clang_tooling_doc_matches_configs checks they match).
+# misc-non-private-member-variables-in-classes: the options don't do anything
+# modernize-use-trailing-return-type: the coding standard prefers leading return
+# types and allows trailing ones only where the leading form is illegible
+# google-build-using-namespace: using-directives are allowed in .cpp files and
+# function scope; namespace-scope using in headers is still caught by
+# google-global-names-in-headers
+# llvm-prefer-static-over-anonymous-namespace: the coding standard allows an
+# unnamed namespace (or static) for internal linkage
+# modernize-pass-by-value: const& constructor parameters copied into members
+# are kept; switching them to by-value + std::move is not required
+# bugprone-easily-swappable-parameters: adjacent parameters of similar type
+# (e.g. two std::string or two ints) are common and legitimate in this API
+# readability-trailing-comma (recent clang-tidy, e.g. CLion's bundled one): a
+# trailing comma after the last enumerator or initializer is optional
+# urlshortener-*: project checks from the plugin in tools/clang_tidy_plugin/,
+# enabled by "*" when clang-tidy runs through tools/clang_tidy.sh (which passes
+# --load). Without the plugin they are simply absent.
+Checks: "*,\
+  -google-readability-todo,\
+  -altera-*,\
+  -fuchsia-*,\
+  fuchsia-multiple-inheritance,\
+  -llvm-header-guard,\
+  -llvm-include-order,\
+  -llvmlibc-*,\
+  -misc-non-private-member-variables-in-classes,\
+  -modernize-use-trailing-return-type,\
+  -google-build-using-namespace,\
+  -llvm-prefer-static-over-anonymous-namespace,\
+  -modernize-pass-by-value,\
+  -bugprone-easily-swappable-parameters,\
+  -readability-trailing-comma"
+WarningsAsErrors: ''
+# -Wmissing-prototypes: with `using namespace X;` in a .cpp file, an unqualified
+# free-function definition silently defines a new global function instead of
+# X::f (coding standard, "Namespaces"); this flags it as
+# clang-diagnostic-missing-prototypes. Unnamed-namespace and static helpers
+# and qualified definitions are not flagged.
+ExtraArgs:
+  - '-Wmissing-prototypes'
+CheckOptions:
+  - key: 'bugprone-argument-comment.StrictMode'
+    value: 'true'
+# Prefer using enum classes with 2 values for parameters instead of bools
+  - key: 'bugprone-argument-comment.CommentBoolLiterals'
+    value: 'true'
+  - key: 'bugprone-misplaced-widening-cast.CheckImplicitCasts'
+    value: 'true'
+  - key: 'bugprone-sizeof-expression.WarnOnSizeOfIntegerExpression'
+    value: 'true'
+  - key: 'bugprone-suspicious-string-compare.WarnOnLogicalNotComparison'
+    value: 'true'
+  - key: 'readability-simplify-boolean-expr.ChainedConditionalReturn'
+    value: 'true'
+  - key: 'readability-simplify-boolean-expr.ChainedConditionalAssignment'
+    value: 'true'
+  - key: 'readability-uniqueptr-delete-release.PreferResetCall'
+    value: 'true'
+  - key: 'cppcoreguidelines-init-variables.MathHeader'
+    value: '<cmath>'
+  - key: 'cppcoreguidelines-narrowing-conversions.PedanticMode'
+    value: 'true'
+  - key: 'readability-else-after-return.WarnOnUnfixable'
+    value: 'true'
+  - key: 'readability-else-after-return.WarnOnConditionVariables'
+    value: 'true'
+  - key: 'readability-inconsistent-declaration-parameter-name.Strict'
+    value: 'true'
+  # Parameter names of any length are allowed (`ok`, `id`, `n`); 0 turns the
+  # parameter part of readability-identifier-length off.
+  - key: 'readability-identifier-length.MinimumParameterNameLength'
+    value: '0'
+  - key: 'readability-qualified-auto.AddConstToQualified'
+    value: 'true'
+  - key: 'readability-redundant-access-specifiers.CheckFirstDeclaration'
+    value: 'true'
+# Literal suffixes: the standard writes 0L, 0U, 0ULL, 0.0L uppercase but 0.0f
+# lowercase ("Variables > Declaration")
+  - key: 'readability-uppercase-literal-suffix.NewSuffixes'
+    value: 'L;LL;U;UL;ULL;f'
+  - key: 'hicpp-uppercase-literal-suffix.NewSuffixes'
+    value: 'L;LL;U;UL;ULL;f'
+  - key: 'cert-dcl16-c.NewSuffixes'
+    value: 'L;LL;U;UL;ULL;f'
+# Naming per docs/dev/cpp_coding_standard.md, "Naming"
+# Variables: snake_case
+  - key: 'readability-identifier-naming.VariableCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.LocalVariableCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.LocalPointerCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.LocalConstantCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.LocalConstantPointerCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.StaticVariableCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.ConstantCase'
+    value: 'lower_case'
+# Functions and methods: camelCase
+  - key: 'readability-identifier-naming.FunctionCase'
+    value: 'camelBack'
+  - key: 'readability-identifier-naming.GlobalFunctionCase'
+    value: 'camelBack'
+  - key: 'readability-identifier-naming.ConstexprFunctionCase'
+    value: 'camelBack'
+  - key: 'readability-identifier-naming.MethodCase'
+    value: 'camelBack'
+  - key: 'readability-identifier-naming.ClassMethodCase'
+    value: 'camelBack'
+  - key: 'readability-identifier-naming.PublicMethodCase'
+    value: 'camelBack'
+  - key: 'readability-identifier-naming.ProtectedMethodCase'
+    value: 'camelBack'
+  - key: 'readability-identifier-naming.PrivateMethodCase'
+    value: 'camelBack'
+  - key: 'readability-identifier-naming.VirtualMethodCase'
+    value: 'camelBack'
+  - key: 'readability-identifier-naming.ConstexprMethodCase'
+    value: 'camelBack'
+# Classes, structs, unions and enum types: PascalCase
+  - key: 'readability-identifier-naming.ClassCase'
+    value: 'CamelCase'
+  - key: 'readability-identifier-naming.StructCase'
+    value: 'CamelCase'
+  - key: 'readability-identifier-naming.UnionCase'
+    value: 'CamelCase'
+  - key: 'readability-identifier-naming.EnumCase'
+    value: 'CamelCase'
+# Namespaces: snake_case
+  - key: 'readability-identifier-naming.NamespaceCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.InlineNamespaceCase'
+    value: 'lower_case'
+# Static, global and class constants (const or constexpr): snake_case with a
+# k_ or c_ prefix (k_max_entries, c_default_port). k_ is enforced via the
+# prefix; c_ names are accepted via the IgnoredRegexp. ConstexprVariable is
+# deliberately left unset: a constexpr variable then falls through to the
+# ClassConstant/GlobalConstant/StaticConstant/LocalConstant kinds by scope, so
+# local (non-static) constexpr is plain snake_case like LocalConstant.
+  - key: 'readability-identifier-naming.GlobalConstantCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.GlobalConstantPrefix'
+    value: 'k_'
+  - key: 'readability-identifier-naming.GlobalConstantIgnoredRegexp'
+    value: '^c_[a-z0-9]+(_[a-z0-9]+)*$'
+  - key: 'readability-identifier-naming.GlobalConstantPointerCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.GlobalConstantPointerPrefix'
+    value: 'k_'
+  - key: 'readability-identifier-naming.GlobalConstantPointerIgnoredRegexp'
+    value: '^c_[a-z0-9]+(_[a-z0-9]+)*$'
+  - key: 'readability-identifier-naming.StaticConstantCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.StaticConstantPrefix'
+    value: 'k_'
+  - key: 'readability-identifier-naming.StaticConstantIgnoredRegexp'
+    value: '^c_[a-z0-9]+(_[a-z0-9]+)*$'
+  - key: 'readability-identifier-naming.ClassConstantCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.ClassConstantPrefix'
+    value: 'k_'
+  - key: 'readability-identifier-naming.ClassConstantIgnoredRegexp'
+    value: '^c_[a-z0-9]+(_[a-z0-9]+)*$'
+# Enum values: snake_case, like variables (TerminalAuditClaim::already_written)
+  - key: 'readability-identifier-naming.EnumConstantCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.ScopedEnumConstantCase'
+    value: 'lower_case'
+# Global variables: gPascalCase
+  - key: 'readability-identifier-naming.GlobalVariableCase'
+    value: 'CamelCase'
+  - key: 'readability-identifier-naming.GlobalVariablePrefix'
+    value: 'g'
+  - key: 'readability-identifier-naming.GlobalPointerCase'
+    value: 'CamelCase'
+  - key: 'readability-identifier-naming.GlobalPointerPrefix'
+    value: 'g'
+# Member variables: _snake_case (non-public and const members;
+# public struct fields stay plain snake_case)
+  - key: 'readability-identifier-naming.MemberCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.PrivateMemberCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.PrivateMemberPrefix'
+    value: '_'
+  - key: 'readability-identifier-naming.ProtectedMemberCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.ProtectedMemberPrefix'
+    value: '_'
+  - key: 'readability-identifier-naming.ConstantMemberCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.ConstantMemberPrefix'
+    value: '_'
+  - key: 'readability-identifier-naming.PublicMemberCase'
+    value: 'lower_case'
+# Function parameters: snake_case
+  - key: 'readability-identifier-naming.ParameterCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.PointerParameterCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.ConstantParameterCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.ConstantPointerParameterCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.ParameterPackCase'
+    value: 'lower_case'
+# Not specified by the standard; kept from the previous configuration
+  - key: 'readability-identifier-naming.MacroDefinitionCase'
+    value: 'UPPER_CASE'
+  - key: 'readability-identifier-naming.TemplateParameterCase'
+    value: 'CamelCase'
+  - key: 'readability-identifier-naming.TemplateTemplateParameterCase'
+    value: 'CamelCase'
+  - key: 'readability-identifier-naming.TypeTemplateParameterCase'
+    value: 'CamelCase'
+  - key: 'readability-identifier-naming.ValueTemplateParameterCase'
+    value: 'CamelCase'
+  - key: 'readability-identifier-naming.TypeAliasCase'
+    value: 'lower_case'
+  - key: 'readability-identifier-naming.TypedefCase'
+    value: 'lower_case'
+...
