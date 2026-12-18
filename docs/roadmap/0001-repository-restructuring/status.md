@@ -5,7 +5,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
 | 01.0 | Scaffold the `disasm` library layout | ✅ Complete | ✅ standalone `disasm` build x64+Win32; blob diff vs `ed8cf95` |
-| 02.0 | Scaffold the `mhook` library layout | 🔶 In progress (4/4 tasks, review pending) | ⬜ |
+| 02.0 | Scaffold the `mhook` library layout | ✅ Complete | ✅ scratch-root `disasm`+`mhook` build x64+Win32; blob diff vs `ed8cf95` |
 | 03.0 | Scaffold `mhook-test-app` and rewrite root CMake | ⬜ Not started | ⬜ |
 
 ## Notes & decisions
@@ -30,11 +30,13 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 **Reconciliation note:** 01.0/03's success criterion says "exactly 7" rewritten include lines, but its Files section enumerates 9 (the actual count); this is a spec erratum, and the task's spec is otherwise *consumed* as written. 01.0/04 test 1 (repo-root build) was run through a scratch root, per the interim-builds decision above.
 
-### Story 02.0 - Scaffold the `mhook` library layout (⬜ Not started)
+### Story 02.0 - Scaffold the `mhook` library layout (✅ 2026-12-18)
 
-**Delivered:** Not yet — see [README.md](02.0-scaffold-mhook-layout/README.md) for planned scope.
+**Delivered:**
+- `mhook.cpp` → `mhook/src/`, `mhook.h` → `mhook/include/mhook/` via `git mv` (both R100); `mhook/mhook-lib/` removed; commit `dc752ae`.
+- `mhook.cpp` includes rewritten to `<disasm/disasm.h>` and `<mhook/mhook.h>`; `mhook/CMakeLists.txt` replaced by target `mhook` with PUBLIC `include/` and `target_link_libraries(mhook PUBLIC disasm)`; commit `69cebec`.
 
-**Tests / gate:** Not yet — see the story's final `04-tests.md` task.
+**Tests / gate:** Scratch-root build of `disasm`+`mhook`, VS 2022 Debug, x64 and Win32: 0 errors, warning set identical to the `ed8cf95` baseline. `mhook.cpp` differs from `ed8cf95` only in the 2 include lines, and `mhook.h` is identical. No old include forms or `mhook-lib` files remain. `/verify-task` PASS (task 03). `/pr-review` APPROVE: feature LGTM, and security CONCERNS with one MEDIUM finding. That finding is that the root `CMakeLists.txt` doesn't add `disasm` yet, so the `disasm` link name could fall back to a library search. It is the recorded interim state, and story 03.0 task 03 resolves it. Reviewers' non-blocking suggestions (drop the redundant `include_directories`, add `STATIC`, use an alias target) contradict the spec's verbatim CMake blocks, so they are left for milestone 0002.
 
 ### Story 03.0 - Scaffold `mhook-test-app` and rewrite root CMake (⬜ Not started)
 

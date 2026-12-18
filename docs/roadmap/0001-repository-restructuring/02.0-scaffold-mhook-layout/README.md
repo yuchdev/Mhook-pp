@@ -1,7 +1,7 @@
 # Story 02.0 - Scaffold the `mhook` library layout
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 01.0 (needs the `disasm` target already present at its new root-level path, since `mhook` links against it and includes its public headers as `<disasm/x.h>`)
 
 ## Scope
