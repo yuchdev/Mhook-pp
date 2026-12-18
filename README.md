@@ -3,7 +3,7 @@
 MhookPlus is a fixed and updated version of the [Mhook](http://codefromthe70s.org/mhook22.aspx) library. 
 It intercepts calls to arbitrary Windows functions (Win32 API, NT native API, Winsock, or your own functions) inside the current process by patching the function's machine code at run time. The build is based on CMake, so it can be built with any version of Visual Studio or with a cross-compiler.
 
-Disasm library (c) 2003 Matt Conover, Mhook library (c) 2007-2008 Marton Anka (c) 2017-2026 Yurii Cherkasov
+Disasm library (c) 2003 Matt Conover, Mhook library (c) 2007-2008 Marton Anka (c) 2018-2026 Yurii Cherkasov
 
 ## Purpose
 
