@@ -1,7 +1,7 @@
 # Story 02.0 - Static analysis and formatting gate alignment
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 01.0 (needs C++20 already set so `clang-tidy`'s C++20-aware checks run against a tree that actually compiles at that standard)
 
 ## Scope
