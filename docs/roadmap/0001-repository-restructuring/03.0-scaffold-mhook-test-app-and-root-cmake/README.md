@@ -1,7 +1,7 @@
 # Story 03.0 - Scaffold `mhook-test-app` and rewrite root CMake
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 02.0 (needs the `mhook` target already present at its new root-level path, since the test app links against it and includes `<mhook/mhook.h>`)
 
 ## Scope
