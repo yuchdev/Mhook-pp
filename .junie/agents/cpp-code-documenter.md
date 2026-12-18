@@ -19,7 +19,7 @@ Don't invent a different comment shape. If an existing correct comment differs f
 
 - Document **declarations**, normally in headers. Leave `.cpp` definitions uncommented unless they declare something no header shows, such as an anonymous-namespace helper or a file-local constant.
 - Entities in scope: classes, structs, interfaces, constructors, public and non-trivial private methods, free functions, operator overloads, enums and their enumerators, template parameters, and type aliases that carry meaning.
-- For MhookPlus this mainly means `mhook/mhook-lib/mhook.h`, the `static` helpers and `MHOOKS_*` structs in `mhook.cpp` (file-local, so documented where declared), and the test application. `mhook/disasm-lib/` is vendored third-party code: leave it alone unless explicitly asked.
+- For MhookPlus this mainly means `mhook/include/mhook/mhook.h`, the `static` helpers and `MHOOKS_*` structs in `mhook.cpp` (file-local, so documented where declared), and the test application. `disasm/` is vendored third-party code: leave it alone unless explicitly asked.
 - Out of scope: everything that isn't a comment. If you notice a bug, a dead parameter, a misleading name, or a stale claim, record it under **Flagged** for `cpp-expert`. Don't fix it.
 
 ### Workflow

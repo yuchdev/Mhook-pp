@@ -14,10 +14,10 @@ MhookPlus is a Windows-only (x86/x64) in-process inline-hooking library built wi
 
 **Subsystems and how they relate**
 
-- `mhook/mhook-lib/mhook.h` - the entire public API: `BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` and `BOOL Mhook_Unhook(PVOID *ppHookedFunction)`. It also defines `_M_IX86_X64` when either `_M_IX86` or `_M_X64` is set.
-- `mhook/mhook-lib/mhook.cpp` - the whole hooking engine in one file. Everything except the two API functions is `static`: jump following (`SkipJumps`), prologue measurement (`DisassembleAndSkip`), jump emission (`EmitJump`), RIP-relative fix-up (`FixupIPRelativeAddressing`), trampoline pooling (`BlockAlloc`, `TrampolineAlloc`, `FindTrampolineInRange`, `TrampolineGet`, `TrampolineFree`, `ListPrepend`/`ListRemove`), and thread freezing (`SuspendOtherThreads`, `SuspendOneThread`, `ResumeOtherThreads`).
-- `mhook/disasm-lib/` - Matt Conover's vendored C x86/x64 disassembler. `mhook.cpp` uses only `InitDisassembler`, `GetInstruction`, `CloseDisassembler`, and reads `Length`, `Type` (`ITYPE_RET`/`BRANCH`/`BRANCHCC`/`CALL`/`CALLCC`/`MOV`/`LEA`), `OperandCount`, `Operands[].Flags & OP_IPREL`, `Operands[].Register == AMD64_REG_RIP` and `X86.Relative`/`OperandSize`/`Displacement` from `INSTRUCTION`. Treat it as third-party: change it only to fix a decoding bug.
-- `mhook/CMakeLists.txt` builds both into the static library target `mhook` via `file(GLOB ...)`. `test-application/` builds `mhook_example`, the only test. It hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose` in turn, has no assertions, and links `ws2_32`.
+- `mhook/include/mhook/mhook.h` - the entire public API: `BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` and `BOOL Mhook_Unhook(PVOID *ppHookedFunction)`. It also defines `_M_IX86_X64` when either `_M_IX86` or `_M_X64` is set.
+- `mhook/src/mhook.cpp` - the whole hooking engine in one file. Everything except the two API functions is `static`: jump following (`SkipJumps`), prologue measurement (`DisassembleAndSkip`), jump emission (`EmitJump`), RIP-relative fix-up (`FixupIPRelativeAddressing`), trampoline pooling (`BlockAlloc`, `TrampolineAlloc`, `FindTrampolineInRange`, `TrampolineGet`, `TrampolineFree`, `ListPrepend`/`ListRemove`), and thread freezing (`SuspendOtherThreads`, `SuspendOneThread`, `ResumeOtherThreads`).
+- `disasm/` - Matt Conover's vendored C x86/x64 disassembler. `mhook.cpp` uses only `InitDisassembler`, `GetInstruction`, `CloseDisassembler`, and reads `Length`, `Type` (`ITYPE_RET`/`BRANCH`/`BRANCHCC`/`CALL`/`CALLCC`/`MOV`/`LEA`), `OperandCount`, `Operands[].Flags & OP_IPREL`, `Operands[].Register == AMD64_REG_RIP` and `X86.Relative`/`OperandSize`/`Displacement` from `INSTRUCTION`. Treat it as third-party: change it only to fix a decoding bug.
+- `disasm/CMakeLists.txt` builds the static target `disasm`, `mhook/CMakeLists.txt` builds the static target `mhook` (linking `disasm` PUBLIC), and `mhook-test-app/CMakeLists.txt` builds the `mhook-test-app` executable (all via `file(GLOB ...)`), the only test. It hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose` in turn, has no assertions, and links `ws2_32`.
 
 **Key data structures (all private to `mhook.cpp`)**
 
@@ -28,7 +28,7 @@ MhookPlus is a Windows-only (x86/x64) in-process inline-hooking library built wi
 **Entry points**
 
 - Library: only `Mhook_SetHook` and `Mhook_Unhook`. There is no init/shutdown API. State initialises lazily in `EnterCritSec` and is never torn down.
-- Executable: `main()` in `test-application/mhook-test-application.cpp`.
+- Executable: `main()` in `mhook-test-app/src/mhook-test-application.cpp`.
 
 **Ownership, ABI and platform boundaries**
 

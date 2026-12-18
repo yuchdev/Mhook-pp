@@ -1,6 +1,6 @@
 ---
 name: doxygen-documentation
-description: MhookPlus Doxygen completeness standard and documentation pass for C++ declarations. Holds the canonical comment templates and completeness contract (params, return/error semantics, ownership, lifetime, thread-safety) every agent must follow, and runs an audit + comment-only fix pass (via the cpp-code-documenter subagent). Use before writing any Doxygen comment, on a module with thin docs, or after a feature lands with thin comments. Argument - path (default mhook/mhook-lib and test-application).
+description: MhookPlus Doxygen completeness standard and documentation pass for C++ declarations. Holds the canonical comment templates and completeness contract (params, return/error semantics, ownership, lifetime, thread-safety) every agent must follow, and runs an audit + comment-only fix pass (via the cpp-code-documenter subagent). Use before writing any Doxygen comment, on a module with thin docs, or after a feature lands with thin comments. Argument - path (default mhook/ and mhook-test-app/).
 ---
 
 #### Doxygen Documentation
@@ -9,7 +9,7 @@ This skill has two jobs:
 1. It is the **reference** that `cpp-expert` and `cpp-code-documenter` read before writing any Doxygen comment.
 2. It is the **pass** you run to bring a path up to the standard.
 
-The default scope is `mhook/mhook-lib/` and `test-application/`. `mhook/disasm-lib/` is vendored third-party code: leave it alone unless explicitly asked.
+The default scope is `mhook/src/`, `mhook/include/mhook/` and `mhook-test-app/`. `disasm/` is vendored third-party code: leave it alone unless explicitly asked.
 
 ##### "Present" is not "complete"
 

@@ -19,7 +19,7 @@ For a full worked sweep, see `examples/rename-propagation.md`.
    git grep -nF "<target>"
    ```
    - Docs: `](<path-or-anchor>)` links, bare path mentions, and prose mentions of the heading or title in `docs/**`, root `*.md`, and `.junie/**`.
-   - Code: comment and Doxygen pointers in `mhook/**`, `test-application/**` and any `tests/**` (for example `See docs/adr/0003-...md#...`), plus the symbol name itself when the target is a symbol.
+   - Code: comment and Doxygen pointers in `mhook/**`, `mhook-test-app/**` and any `tests/**` (for example `See docs/adr/0003-...md#...`), plus the symbol name itself when the target is a symbol.
 3. **Rename or move:** update every hit to the new path or anchor. Use `git mv` for whole files so history follows.
 4. **Reworded section:** fix any mention whose surrounding text now misstates the section, such as index descriptions, "see X" summaries, and titles.
 5. Update the `docs/README.md` index line if a file was added, renamed or removed.

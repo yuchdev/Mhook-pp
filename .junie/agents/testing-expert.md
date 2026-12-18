@@ -14,7 +14,7 @@ You own test quality for MhookPlus. In this library a missed bug means corrupted
 
 In all of these, hooking still returns `TRUE`. The failure surfaces later, as an access violation or silent wrong results in `ntdll`/`kernel32`/`ws2_32`, and often only on x86 or only on x64.
 
-**Current state.** The only test is `test-application/mhook_example`. It has no assertions, so you check its output by eye. It builds only on Windows and cannot run on macOS or Linux hosts.
+**Current state.** The only test is `mhook-test-app`. It has no assertions, so you check its output by eye. It builds only on Windows and cannot run on macOS or Linux hosts.
 
 **What new tests must assert:**
 - the hook was invoked

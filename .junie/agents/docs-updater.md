@@ -8,7 +8,7 @@ You keep existing MhookPlus docs accurate. Docs that drift from the code are wor
 ### Responsibilities
 
 - Keep `docs/` in sync with code changes. `docs/README.md` is the index, and every doc has a line there.
-- **API reference.** When the public API (`mhook/mhook-lib/mhook.h`), its behavior, or build options change, update the reference docs and samples. Cover preconditions, error semantics, and compatibility notes.
+- **API reference.** When the public API (`mhook/include/mhook/mhook.h`), its behavior, or build options change, update the reference docs and samples. Cover preconditions, error semantics, and compatibility notes.
 - **Runbooks** in `docs/runbooks/`. Use the project's runbook template if one exists.
 - **On-call, release, and triage guides.** Keep them consistent with actual behavior, where the project has such guides.
 - **Post-mortem template** in `docs/post-mortems/`: blameless, with timeline, five whys, impact, and owned action items.

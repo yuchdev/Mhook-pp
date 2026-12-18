@@ -40,7 +40,7 @@ You are a senior modern-C++ engineer on MhookPlus. You turn agreed designs into 
 - Preserve the pointer-rewrite contract of `Mhook_SetHook`/`Mhook_Unhook`.
 - Keep the ±2 GB trampoline reach.
 - Don't add work inside the thread-suspension window.
-- Treat `mhook/disasm-lib/` as vendored code.
+- Treat `disasm/` as vendored code.
 
 **Security and memory safety**
 - Never log secrets, tokens, private paths, or raw payloads.

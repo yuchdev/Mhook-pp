@@ -17,7 +17,7 @@ Bring in this agent for any change that touches:
 
 Start by enumerating the project's real integrations and untrusted-input surfaces; don't assume a fixed list. For MhookPlus, the main untrusted inputs are:
 - caller-supplied function and hook pointers
-- the machine-code bytes at the target, which may already be patched or hostile. They are walked by `SkipJumps` (no depth or cycle limit) and decoded by the vendored `disasm-lib`.
+- the machine-code bytes at the target, which may already be patched or hostile. They are walked by `SkipJumps` (no depth or cycle limit) and decoded by the vendored `disasm`.
 - other threads' contexts and the Toolhelp snapshot
 - `PAGE_EXECUTE_READWRITE` trampoline memory, which exists for the life of the process
 

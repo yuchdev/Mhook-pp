@@ -84,15 +84,15 @@ instead of driving each step yourself. It plans and delegates; it does not write
 
 ## Using the agents on this project
 
-MhookPlus is a single-stack project: a Windows-only C++ static library (`mhook/mhook-lib/`)
-over a vendored C disassembler (`mhook/disasm-lib/`), plus one example executable
-(`test-application/`), all built with CMake. There is no specialization layer, so
-`cpp-expert` owns all of it. It works mainly in `mhook/mhook-lib/mhook.cpp`, touches the C
+MhookPlus is a single-stack project: a Windows-only C++ static library (`mhook/`)
+over a vendored C disassembler (`disasm/`), plus one example executable
+(`mhook-test-app/`), all built with CMake. There is no specialization layer, so
+`cpp-expert` owns all of it. It works mainly in `mhook/src/mhook.cpp`, touches the C
 disassembler only to fix a decoding bug, and keeps `CMakeLists.txt` in sync, because sources
 are globbed. The real boundaries are architecture and platform, not language. Code diverges
 under `_M_IX86`/`_M_X64`, and nothing compiles on a macOS/Linux host, so every agent's
 "verified" claim must state which Windows build (`Win32`, `x64`) actually ran
-`mhook_example`. Use `agent-orchestrator` when a change spans the engine, the example, and
+`mhook-test-app`. Use `agent-orchestrator` when a change spans the engine, the example, and
 `ARCHITECTURE.md`.
 
 The agents that matter most here:
