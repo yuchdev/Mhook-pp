@@ -23,8 +23,8 @@
 #include <tlhelp32.h>
 #include <stdio.h>
 
-#include <disasm.h>
-#include "mhook.h"
+#include <disasm/disasm.h>
+#include <mhook/mhook.h>
 
 //=========================================================================
 #ifndef cntof
