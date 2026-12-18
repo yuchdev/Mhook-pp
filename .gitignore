@@ -1,32 +1,269 @@
-# Prerequisites
+# =============================================================================
+#  MhookPlus .gitignore
+#
+#  Sections:
+#    1. C / C++ build artifacts (compiler, linker, CMake, Visual Studio, MinGW)
+#    2. Logs, backups and temporary files
+#    3. System-specific files (OS, editors / IDEs, local tool state)
+#
+#  Note: on macOS/Windows git matches these patterns case-insensitively
+#  (core.ignorecase), so keep directory patterns specific enough not to catch
+#  real source folders (e.g. no bare "x86/" - this project ships an x86
+#  disassembler).
+# =============================================================================
+
+
+# =============================================================================
+# 1. C / C++ build artifacts
+# =============================================================================
+
+# --- Prerequisites / dependency files ---------------------------------------
 *.d
 
-# Compiled Object files
+# --- Compiled object files --------------------------------------------------
 *.slo
 *.lo
 *.o
 *.obj
 
-# Precompiled Headers
+# --- Precompiled headers ----------------------------------------------------
 *.gch
 *.pch
+*.ipch
+ipch/
 
-# Compiled Dynamic libraries
+# --- Compiled dynamic libraries ---------------------------------------------
 *.so
+*.so.*
 *.dylib
 *.dll
 
-# Fortran module files
+# --- Fortran module files ---------------------------------------------------
 *.mod
 *.smod
 
-# Compiled Static libraries
+# --- Compiled static libraries / import libraries ---------------------------
 *.lai
 *.la
 *.a
 *.lib
+*.exp
 
-# Executables
+# --- Executables ------------------------------------------------------------
 *.exe
 *.out
 *.app
+
+# --- Debug symbols, incremental link and linker outputs ---------------------
+*.pdb
+*.idb
+*.ilk
+*.iobj
+*.ipdb
+*.map
+*.dSYM/
+
+# --- Out-of-source build directories ----------------------------------------
+/build/
+/build-*/
+/out/
+cmake-build-*/
+[Dd]ebug/
+[Rr]elease/
+RelWithDebInfo/
+MinSizeRel/
+
+# --- CMake generated files (in case of an in-source build) ------------------
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+cmake_install.cmake
+install_manifest.txt
+CTestTestfile.cmake
+CMakeUserPresets.json
+_deps/
+compile_commands.json
+
+# --- Ninja / Make -----------------------------------------------------------
+.ninja_deps
+.ninja_log
+build.ninja
+rules.ninja
+
+# --- Visual Studio / MSBuild intermediates ----------------------------------
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.VC.db
+*.VC.opendb
+*.sdf
+*.opensdf
+*.ncb
+*.aps
+*.tlog
+*.lastbuildstate
+*.cachefile
+*.recipe
+*.vcxproj.FileListAbsolute.txt
+*_i.c
+*_p.c
+*.res
+
+# --- Code coverage / profiling ----------------------------------------------
+*.gcno
+*.gcda
+*.gcov
+*.profraw
+*.profdata
+*.coverage
+*.coveragexml
+coverage/
+*.psess
+*.vsp
+*.vspx
+*.diagsession
+
+# --- Static analysis / language-server caches -------------------------------
+.cache/
+.clangd/
+*.plist
+*.nativecodeanalysis.xml
+*.sarif
+
+
+# =============================================================================
+# 2. Logs, backups and temporary files
+# =============================================================================
+
+# --- Logs -------------------------------------------------------------------
+*.log
+*.log.*
+logs/
+*.etl
+
+# --- Crash dumps ------------------------------------------------------------
+*.dmp
+*.mdmp
+*.hdmp
+*.stackdump
+core.[0-9]*
+vgcore.*
+
+# --- Backups ----------------------------------------------------------------
+*.bak
+*.bk
+*.backup
+*.old
+*.orig
+*.rej
+*~
+*.sav
+
+# --- Temporary files --------------------------------------------------------
+*.tmp
+*.temp
+tmp/
+temp/
+*.swp
+*.swo
+*.swn
+.*.sw[a-p]
+\#*\#
+.\#*
+*.autosave
+
+# --- Python tooling caches (scripts/, .claude/hooks, skills) ----------------
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# --- Generated documentation ------------------------------------------------
+/docs/html/
+/docs/latex/
+/docs/doxygen/
+doxygen_warnings.txt
+
+
+# =============================================================================
+# 3. System-specific files
+# =============================================================================
+
+# --- macOS ------------------------------------------------------------------
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+# --- Windows ----------------------------------------------------------------
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.lnk
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+
+# --- Linux ------------------------------------------------------------------
+.directory
+.fuse_hidden*
+.Trash-*
+.nfs*
+
+# --- JetBrains IDEs (CLion, PyCharm, ...) -----------------------------------
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# --- Visual Studio Code -----------------------------------------------------
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+!.vscode/*.code-snippets
+.history/
+*.vsix
+
+# --- Other editors ----------------------------------------------------------
+*.sublime-workspace
+*.code-workspace
+.project
+.cproject
+.settings/
+tags
+TAGS
+GTAGS
+GRTAGS
+GPATH
+
+# --- Agent tooling: per-user / runtime state (shared config stays tracked) ---
+.claude/settings.local.json
+.claude/logs/
+.junie/logs/
+.env
+.env.*
