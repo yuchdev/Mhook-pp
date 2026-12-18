@@ -182,7 +182,7 @@ int main(int argc, char* argv[])
 		// in this context anyway.
 		WSADATA wd = {0};
 		WSAStartup(MAKEWORD(2, 2), &wd);
-		char* ip = "localhost";
+		const char* ip = "localhost"; // const: C++20 /permissive- rejects string literal -> char* (C2440); no behaviour change
 		struct addrinfo aiHints;
 		struct addrinfo *res = NULL;
 		memset(&aiHints, 0, sizeof(aiHints));

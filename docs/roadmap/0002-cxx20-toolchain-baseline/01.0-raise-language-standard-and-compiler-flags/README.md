@@ -12,7 +12,7 @@ This story sets `target_compile_features(<target> PUBLIC cxx_std_20)` (preferred
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Raise C++ standard in CMake](01-raise-cxx-standard-in-cmake.md) | ⬜ Not started | 02 |
+| 01 | [Raise C++ standard in CMake](01-raise-cxx-standard-in-cmake.md) | ✅ Complete | 02 |
 | 02 | [Configure warning level and /WX](02-configure-warning-level-and-werror.md) | ⬜ Not started | 03 |
 | 03 | [Tests](03-tests.md) | ⬜ Not started | - |
 
