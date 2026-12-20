@@ -135,9 +135,10 @@ using mhook::detail::PatchData;
 
 //=========================================================================
 // Global vars
-static Trampoline* g_pHooks = NULL;
-static Trampoline* g_pFreeList = NULL;
-static DWORD g_nHooksInUse = 0;
+// The trampoline lists are mhook::detail globals (declared in
+// mhook_internal.h) so mhook_tests can inspect them; guarded by hookLock().
+Trampoline* mhook::detail::gHooks = nullptr;
+Trampoline* mhook::detail::gFreeList = nullptr;
 static HANDLE* g_hThreadHandles = NULL;
 static DWORD g_nThreadHandles = 0;
 #define MHOOK_JMPSIZE 5
@@ -151,45 +152,45 @@ static DWORD g_nThreadHandles = 0;
 // default implementation, mhook::defaultWin32Api() (src/win32_api.cpp).
 
 //=========================================================================
-// Internal function:
+// Internal function; see mhook_internal.h.
 //
 // Remove the trampoline from the specified list, updating the head pointer
 // if necessary.
 //=========================================================================
-static VOID ListRemove(Trampoline** pListHead, Trampoline* pNode)
+void mhook::detail::listRemove(Trampoline*& list_head, Trampoline& node) noexcept
 {
-    if (pNode->pPrevTrampoline) {
-        pNode->pPrevTrampoline->pNextTrampoline = pNode->pNextTrampoline;
+    if (node.pPrevTrampoline != nullptr) {
+        node.pPrevTrampoline->pNextTrampoline = node.pNextTrampoline;
     }
 
-    if (pNode->pNextTrampoline) {
-        pNode->pNextTrampoline->pPrevTrampoline = pNode->pPrevTrampoline;
+    if (node.pNextTrampoline != nullptr) {
+        node.pNextTrampoline->pPrevTrampoline = node.pPrevTrampoline;
     }
 
-    if ((*pListHead) == pNode) {
-        (*pListHead) = pNode->pNextTrampoline;
-        if (*pListHead != NULL) {
-            assert((*pListHead)->pPrevTrampoline == NULL);
+    if (list_head == &node) {
+        list_head = node.pNextTrampoline;
+        if (list_head != nullptr) {
+            assert(list_head->pPrevTrampoline == nullptr);
         }
     }
 
-    pNode->pPrevTrampoline = NULL;
-    pNode->pNextTrampoline = NULL;
+    node.pPrevTrampoline = nullptr;
+    node.pNextTrampoline = nullptr;
 }
 
 //=========================================================================
-// Internal function:
+// Internal function; see mhook_internal.h.
 //
-// Prepend the trampoline from the specified list and update the head pointer.
+// Prepend the trampoline to the specified list and update the head pointer.
 //=========================================================================
-static VOID ListPrepend(Trampoline** pListHead, Trampoline* pNode)
+void mhook::detail::listPrepend(Trampoline*& list_head, Trampoline& node) noexcept
 {
-    pNode->pPrevTrampoline = NULL;
-    pNode->pNextTrampoline = (*pListHead);
-    if ((*pListHead)) {
-        (*pListHead)->pPrevTrampoline = pNode;
+    node.pPrevTrampoline = nullptr;
+    node.pNextTrampoline = list_head;
+    if (list_head != nullptr) {
+        list_head->pPrevTrampoline = &node;
     }
-    (*pListHead) = pNode;
+    list_head = &node;
 }
 
 //=========================================================================
@@ -338,184 +339,201 @@ static PBYTE EmitJump(PBYTE pbCode, PBYTE pbJumpTo)
 }
 
 //=========================================================================
-// Internal function:
-//
-// Round down to the next multiple of rndDown
+// Internal function; see mhook_internal.h.
 //=========================================================================
-static size_t RoundDown(size_t addr, size_t rndDown)
+std::size_t mhook::detail::allocationBlockSize() noexcept
 {
-    return (addr / rndDown) * rndDown;
+    SYSTEM_INFO system_info {};
+    ::GetSystemInfo(&system_info);
+
+    // Always allocate in bulk, in case the system actually has a smaller
+    // allocation granularity than MHOOK_MINALLOCSIZE.
+    return (std::max)(static_cast<std::size_t>(system_info.dwAllocationGranularity),
+                      static_cast<std::size_t>(MHOOK_MINALLOCSIZE));
 }
 
 //=========================================================================
-// Internal function:
+// Internal function; see mhook_internal.h.
 //
 // Will attempt allocate a block of memory within the specified range, as
 // near as possible to the specified function.
 //=========================================================================
-static Trampoline* BlockAlloc(mhook::IWin32Api& api, PBYTE pSystemFunction, PBYTE pbLower, PBYTE pbUpper)
+std::optional<std::span<Trampoline>> mhook::detail::blockAlloc(IWin32Api& api,
+                                                               const std::byte* target,
+                                                               const std::byte* lower,
+                                                               const std::byte* upper,
+                                                               std::size_t block_size) noexcept
 {
-    SYSTEM_INFO sSysInfo = {};
-    ::GetSystemInfo(&sSysInfo);
+    const std::size_t trampoline_count = block_size / sizeof(Trampoline);
+    if (trampoline_count == 0) {
+        return std::nullopt;  // cannot hold one entry (also rejects block_size == 0)
+    }
 
-    // Always allocate in bulk, in case the system actually has a smaller allocation granularity than MINALLOCSIZE.
-    const ptrdiff_t cAllocSize = max(sSysInfo.dwAllocationGranularity, MHOOK_MINALLOCSIZE);
-
-    Trampoline* pRetVal = NULL;
-    PBYTE pModuleGuess = (PBYTE)RoundDown((size_t)pSystemFunction, cAllocSize);
-    int loopCount = 0;
-    for (PBYTE pbAlloc = pModuleGuess; pbLower < pbAlloc && pbAlloc < pbUpper; ++loopCount) {
+    // Addresses are handled as std::uintptr_t: the candidates lie outside any
+    // object, so pointer arithmetic on them would be undefined. Unsigned
+    // arithmetic wraps modulo 2^N exactly as the original PBYTE arithmetic did
+    // under MSVC, so the same candidates are produced.
+    const auto lower_address = reinterpret_cast<std::uintptr_t>(lower);
+    const auto upper_address = reinterpret_cast<std::uintptr_t>(upper);
+    std::uintptr_t candidate = reinterpret_cast<std::uintptr_t>(target) / block_size * block_size;
+    for (std::uintptr_t loop_count = 0; lower_address < candidate && candidate < upper_address; ++loop_count) {
         // determine current state
-        MEMORY_BASIC_INFORMATION mbi;
-        ODPRINTF((L"mhooks: BlockAlloc: Looking at address %p", pbAlloc));
-        if (!api.virtualQuery(pbAlloc, &mbi, sizeof(mbi))) {
+        ODPRINTF((L"mhooks: BlockAlloc: Looking at address %p", reinterpret_cast<void*>(candidate)));
+        MEMORY_BASIC_INFORMATION mbi {};
+        if (api.virtualQuery(reinterpret_cast<const void*>(candidate), &mbi, sizeof(mbi)) == 0) {
             break;
         }
         // free & large enough?
-        if (mbi.State == MEM_FREE && mbi.RegionSize >= (unsigned)cAllocSize) {
+        if (mbi.State == MEM_FREE && mbi.RegionSize >= block_size) {
             // and then try to allocate it
-            pRetVal =
-                (Trampoline*)api.virtualAlloc(pbAlloc, cAllocSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-            if (pRetVal) {
-                size_t trampolineCount = cAllocSize / sizeof(Trampoline);
-                ODPRINTF((L"mhooks: BlockAlloc: Allocated block at %p as %d trampolines", pRetVal, trampolineCount));
-
-                pRetVal[0].pPrevTrampoline = NULL;
-                pRetVal[0].pNextTrampoline = &pRetVal[1];
-
-                // prepare them by having them point down the line at the next entry.
-                for (size_t s = 1; s < trampolineCount; ++s) {
-                    pRetVal[s].pPrevTrampoline = &pRetVal[s - 1];
-                    pRetVal[s].pNextTrampoline = &pRetVal[s + 1];
+            void* const block = api.virtualAlloc(
+                reinterpret_cast<void*>(candidate), block_size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+            if (block != nullptr) {
+                ODPRINTF((L"mhooks: BlockAlloc: Allocated block at %p as %zu trampolines", block, trampoline_count));
+                // Trampoline is an implicit-lifetime aggregate; see mhook_internal.h.
+                const std::span<Trampoline> entries {static_cast<Trampoline*>(block), trampoline_count};
+                // chain the entries in address order; the ends stay null for the caller to splice
+                for (std::size_t i = 0; i < trampoline_count; ++i) {
+                    entries[i].pPrevTrampoline = i == 0 ? nullptr : &entries[i - 1];
+                    entries[i].pNextTrampoline = i + 1 == trampoline_count ? nullptr : &entries[i + 1];
                 }
-
-                // last entry points to the current head of the free list
-                pRetVal[trampolineCount - 1].pNextTrampoline = g_pFreeList;
-                break;
+                return entries;
             }
         }
 
-        // This is a spiral, should be -1, 1, -2, 2, -3, 3, etc. (* cAllocSize)
-        ptrdiff_t bytesToOffset = (cAllocSize * (loopCount + 1) * ((loopCount % 2 == 0) ? -1 : 1));
-        pbAlloc = pbAlloc + bytesToOffset;
+        // This is a spiral, should be -1, 1, -2, 2, -3, 3, etc. (* block_size)
+        const std::uintptr_t step = block_size * (loop_count + 1);
+        candidate = loop_count % 2 == 0 ? candidate - step : candidate + step;
     }
 
-    return pRetVal;
+    return std::nullopt;
 }
 
 //=========================================================================
-// Internal function:
+// Internal function; see mhook_internal.h.
 //
-// Will try to allocate a big block of memory inside the required range.
+// Find (and take) a free trampoline inside the required range.
 //=========================================================================
-static Trampoline* FindTrampolineInRange(PBYTE pLower, PBYTE pUpper)
+Trampoline* mhook::detail::findTrampolineInRange(const std::byte* lower, const std::byte* upper) noexcept
 {
-    if (!g_pFreeList) {
-        return NULL;
-    }
-
-    // This is a standard free list, except we're doubly linked to deal with soem return shenanigans.
-    Trampoline* curEntry = g_pFreeList;
-    while (curEntry) {
-        if ((Trampoline*)pLower < curEntry && curEntry < (Trampoline*)pUpper) {
-            ListRemove(&g_pFreeList, curEntry);
-
-            return curEntry;
+    // This is a standard free list, except we're doubly linked to deal with some return shenanigans.
+    const auto lower_address = reinterpret_cast<std::uintptr_t>(lower);
+    const auto upper_address = reinterpret_cast<std::uintptr_t>(upper);
+    for (Trampoline* entry = gFreeList; entry != nullptr; entry = entry->pNextTrampoline) {
+        const auto entry_address = reinterpret_cast<std::uintptr_t>(entry);
+        if (lower_address < entry_address && entry_address < upper_address) {
+            listRemove(gFreeList, *entry);
+            return entry;
         }
-
-        curEntry = curEntry->pNextTrampoline;
     }
 
-    return NULL;
+    return nullptr;
 }
 
 //=========================================================================
-// Internal function:
+// Internal function; see mhook_internal.h.
 //
 // Will try to allocate the trampoline structure within 2 gigabytes of
 // the target function.
 //=========================================================================
-static Trampoline* TrampolineAlloc(mhook::IWin32Api& api,
-                                   PBYTE pSystemFunction,
-                                   std::int64_t nLimitUp,
-                                   std::int64_t nLimitDown)
+Trampoline* mhook::detail::trampolineAlloc(IWin32Api& api,
+                                           const std::byte* target,
+                                           std::int64_t limit_up,
+                                           std::int64_t limit_down,
+                                           std::size_t block_size) noexcept
 {
-    Trampoline* pTrampoline = NULL;
-
     // determine lower and upper bounds for the allocation locations.
     // in the basic scenario this is +/- 2GB but IP-relative instructions
     // found in the original code may require a smaller window.
-    PBYTE pLower = pSystemFunction + nLimitUp;
-    pLower = pLower < (PBYTE)(DWORD_PTR)0x0000000080000000 ? (PBYTE)(0x1) : (PBYTE)(pLower - (PBYTE)0x7fff0000);
-    PBYTE pUpper = pSystemFunction + nLimitDown;
+    // Computed on std::uintptr_t, which wraps exactly as the original PBYTE
+    // arithmetic did, so the bounds are numerically unchanged.
+    const auto target_address = reinterpret_cast<std::uintptr_t>(target);
+    std::uintptr_t lower_address = target_address + static_cast<std::uintptr_t>(limit_up);
+    lower_address =
+        lower_address < static_cast<DWORD_PTR>(0x0000000080000000) ? std::uintptr_t {0x1} : lower_address - 0x7fff0000;
+    std::uintptr_t upper_address = target_address + static_cast<std::uintptr_t>(limit_down);
     // C4310 (Win32 only): the 64-bit constants below truncate to 32 bits on x86.
     // That truncation is the existing behaviour and is kept; warning silenced only.
 #ifdef _MSC_VER
 #    pragma warning(push)
 #    pragma warning(disable : 4310)
 #endif
-    pUpper = pUpper < (PBYTE)(DWORD_PTR)0xffffffff80000000 ? (PBYTE)(pUpper + (DWORD_PTR)0x7ff80000)
-                                                           : (PBYTE)(DWORD_PTR)0xfffffffffff80000;
+    upper_address = upper_address < static_cast<DWORD_PTR>(0xffffffff80000000)
+        ? upper_address + static_cast<DWORD_PTR>(0x7ff80000)
+        : static_cast<DWORD_PTR>(0xfffffffffff80000);
 #ifdef _MSC_VER
 #    pragma warning(pop)
 #endif
-    ODPRINTF((L"mhooks: TrampolineAlloc: Allocating for %p between %p and %p", pSystemFunction, pLower, pUpper));
+    const auto* const lower = reinterpret_cast<const std::byte*>(lower_address);
+    const auto* const upper = reinterpret_cast<const std::byte*>(upper_address);
+    ODPRINTF((L"mhooks: TrampolineAlloc: Allocating for %p between %p and %p", target, lower, upper));
 
     // try to find a trampoline in the specified range
-    pTrampoline = FindTrampolineInRange(pLower, pUpper);
-    if (!pTrampoline) {
-        // if it we can't find it, then we need to allocate a new block and
-        // try again. Just fail if that doesn't work
-        g_pFreeList = BlockAlloc(api, pSystemFunction, pLower, pUpper);
-        pTrampoline = FindTrampolineInRange(pLower, pUpper);
+    Trampoline* trampoline = findTrampolineInRange(lower, upper);
+    if (trampoline == nullptr) {
+        // if we can't find it, then we need to allocate a new block and
+        // try again. Just fail if that doesn't work.
+        //
+        // Fix (ARCHITECTURE.md section 9): the free list is only changed when a block
+        // was carved. The original assigned BlockAlloc's result to the list
+        // head unconditionally, so a failure set it to NULL and dropped every
+        // existing free entry.
+        if (const std::optional<std::span<Trampoline>> block = blockAlloc(api, target, lower, upper, block_size)) {
+            // splice the new entries in front of the free list: the same order
+            // as the original (new block first, then the old list)
+            Trampoline& last = block->back();
+            last.pNextTrampoline = gFreeList;
+            // Fix (ruling D2): link the old head back to the new block. The
+            // original never set it, so a later listRemove of the old head
+            // left the block's last entry pointing at the removed node.
+            if (gFreeList != nullptr) {
+                gFreeList->pPrevTrampoline = &last;
+            }
+            gFreeList = block->data();
+            trampoline = findTrampolineInRange(lower, upper);
+        }
     }
 
     // found and allocated a trampoline?
-    if (pTrampoline) {
-        ListPrepend(&g_pHooks, pTrampoline);
+    if (trampoline != nullptr) {
+        listPrepend(gHooks, *trampoline);
     }
 
-    return pTrampoline;
+    return trampoline;
 }
 
 //=========================================================================
-// Internal function:
+// Internal function; see mhook_internal.h.
 //
 // Return the internal trampoline structure that belongs to a hooked function.
 //=========================================================================
-static Trampoline* TrampolineGet(mhook::detail::TrampolineAddress pHookedFunction)
+Trampoline* mhook::detail::trampolineGet(TrampolineAddress hooked_function) noexcept
 {
-    Trampoline* pCurrent = g_pHooks;
-
-    while (pCurrent) {
-        if (mhook::detail::TrampolineAddress {pCurrent->codeTrampoline.data()} == pHookedFunction) {
-            return pCurrent;
+    for (Trampoline* current = gHooks; current != nullptr; current = current->pNextTrampoline) {
+        if (TrampolineAddress {current->codeTrampoline.data()} == hooked_function) {
+            return current;
         }
-
-        pCurrent = pCurrent->pNextTrampoline;
     }
 
-    return NULL;
+    return nullptr;
 }
 
 //=========================================================================
-// Internal function:
+// Internal function; see mhook_internal.h.
 //
 // Free a trampoline structure.
 //=========================================================================
-static VOID TrampolineFree(Trampoline* pTrampoline, BOOL bNeverUsed)
+void mhook::detail::trampolineFree(Trampoline& trampoline, bool never_used) noexcept
 {
-    ListRemove(&g_pHooks, pTrampoline);
+    listRemove(gHooks, trampoline);
 
-    // If a thread could feasinbly have some of our trampoline code
+    // If a thread could feasibly have some of our trampoline code
     // on its stack and we yank the region from underneath it then it will
     // surely crash upon returning. So instead of freeing the
     // memory we just let it leak. Ugly, but safe.
-    if (bNeverUsed) {
-        ListPrepend(&g_pFreeList, pTrampoline);
+    if (never_used) {
+        listPrepend(gFreeList, trampoline);
     }
-
-    g_nHooksInUse--;
 }
 
 //=========================================================================
@@ -941,7 +959,8 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
         SuspendOtherThreads(api, (PBYTE)pSystemFunction, dwInstructionLength);
         // allocate a trampoline structure (TODO: it is pretty wasteful to get
         // VirtualAlloc to grab chunks of memory smaller than 100 bytes)
-        pTrampoline = TrampolineAlloc(api, (PBYTE)pSystemFunction, patchdata.limit_up, patchdata.limit_down);
+        pTrampoline = mhook::detail::trampolineAlloc(
+            api, target, patchdata.limit_up, patchdata.limit_down, mhook::detail::allocationBlockSize());
         if (pTrampoline) {
             ODPRINTF((L"mhooks: Mhook_SetHook: allocated structure at %p", pTrampoline));
             DWORD dwOldProtectSystemFunction = 0;
@@ -1034,7 +1053,7 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
             }
             else {
                 // if we failed discard the trampoline (forcing VirtualFree)
-                TrampolineFree(pTrampoline, TRUE);
+                mhook::detail::trampolineFree(*pTrampoline, true);
                 pTrampoline = NULL;
             }
         }
@@ -1058,7 +1077,8 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
     // held until the function returns
     std::scoped_lock lock {mhook::detail::hookLock()};
     // get the trampoline structure that corresponds to our function
-    Trampoline* pTrampoline = TrampolineGet(mhook::detail::TrampolineAddress::fromPointer(pHookedFunction));
+    Trampoline* pTrampoline =
+        mhook::detail::trampolineGet(mhook::detail::TrampolineAddress::fromPointer(pHookedFunction));
     if (pTrampoline) {
         // make sure nobody's executing code where we're about to overwrite a few bytes
         SuspendOtherThreads(
@@ -1087,7 +1107,7 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
             bRet = TRUE;
             ODPRINTF((L"mhooks: Mhook_Unhook: sysfunc: %p", *ppHookedFunction));
             // free the trampoline while not really discarding it from memory
-            TrampolineFree(pTrampoline, FALSE);
+            mhook::detail::trampolineFree(*pTrampoline, false);
             ODPRINTF((L"mhooks: Mhook_Unhook: unhook successful"));
         }
         else {

@@ -383,4 +383,146 @@ void fixupIpRelativeAddressing(std::span<std::byte> trampoline_code,
                                std::int64_t trampoline_to_target_offset,
                                const PatchData& patch_data) noexcept;
 
+/**
+ * @name Trampoline lists
+ *
+ * Two intrusive doubly linked lists through Trampoline::pPrevTrampoline /
+ * pNextTrampoline (were g_pHooks and g_pFreeList). A trampoline is on at most
+ * one of them; a used trampoline that was unhooked is on neither (it is leaked
+ * on purpose, ARCHITECTURE.md §5). Both are guarded by hookLock(); the
+ * functions below that touch them expect the caller to hold it.
+ *
+ * Tests that drive these functions must save both heads first and restore them
+ * afterwards, so the engine's real state (and other tests) are not disturbed.
+ * @{
+ */
+/// @brief Head of the list of trampolines that currently hold a hook (null when empty).
+extern Trampoline* gHooks;
+/// @brief Head of the list of carved, never-used trampolines (null when empty).
+extern Trampoline* gFreeList;
+/// @}
+
+/**
+ * @brief Unlinks @p node from the list headed by @p list_head (was ListRemove).
+ *
+ * Relinks the neighbours, advances @p list_head if @p node was its head, and
+ * clears both of @p node's links.
+ *
+ * @param list_head Head of the list @p node is on (gHooks or gFreeList).
+ * @param node      Entry to remove; must be on that list.
+ */
+void listRemove(Trampoline*& list_head, Trampoline& node) noexcept;
+
+/**
+ * @brief Makes @p node the new head of the list headed by @p list_head (was ListPrepend).
+ *
+ * @param list_head Head of the list to prepend to; updated to &node.
+ * @param node      Entry to insert; must not be on any list.
+ */
+void listPrepend(Trampoline*& list_head, Trampoline& node) noexcept;
+
+/**
+ * @brief Size of the blocks trampolines are carved from:
+ *        max(SYSTEM_INFO::dwAllocationGranularity, 4096).
+ *
+ * Calls ::GetSystemInfo directly (not through IWin32Api). Kept separate from
+ * blockAlloc() so tests can pass a smaller block size.
+ */
+[[nodiscard]] std::size_t allocationBlockSize() noexcept;
+
+/**
+ * @brief Commits one PAGE_EXECUTE_READWRITE block near @p target and carves it
+ *        into Trampoline entries (was BlockAlloc).
+ *
+ * Candidates start at @p target rounded down to @p block_size and spiral
+ * outwards one block at a time: 0, -1, +1, -2, +2, ... blocks. The search runs
+ * while a candidate lies strictly inside (@p lower, @p upper), and ends at the
+ * first candidate where api.virtualQuery fails. A candidate is tried when its
+ * region is MEM_FREE and at least @p block_size long; it is used when
+ * api.virtualAlloc(candidate, block_size, MEM_COMMIT | MEM_RESERVE,
+ * PAGE_EXECUTE_READWRITE) succeeds, otherwise the spiral continues. Address
+ * arithmetic is modulo 2^N (as in the original), so a candidate that steps
+ * past either end of the address space wraps and fails the window test.
+ *
+ * The block holds block_size / sizeof(Trampoline) entries, chained in address
+ * order through pPrevTrampoline/pNextTrampoline; the first entry's prev and the
+ * last entry's next are null. The free list is not touched: splicing the
+ * entries into gFreeList is the caller's job (trampolineAlloc()).
+ *
+ * @param api        Seam through which VirtualQuery and VirtualAlloc are called.
+ * @param target     Address the block should be near (the hook target).
+ * @param lower      Exclusive lower bound for the block's address.
+ * @param upper      Exclusive upper bound for the block's address.
+ * @param block_size Bytes to allocate; Mhook_SetHook passes allocationBlockSize().
+ *                   The memory api.virtualAlloc returns must be zero-filled
+ *                   and at least this long.
+ * @return The carved entries, or std::nullopt if no candidate could be
+ *         allocated or @p block_size cannot hold a single Trampoline.
+ */
+[[nodiscard]] std::optional<std::span<Trampoline>> blockAlloc(IWin32Api& api,
+                                                              const std::byte* target,
+                                                              const std::byte* lower,
+                                                              const std::byte* upper,
+                                                              std::size_t block_size) noexcept;
+
+/**
+ * @brief Takes the first gFreeList entry whose address lies strictly inside
+ *        (@p lower, @p upper) (was FindTrampolineInRange).
+ *
+ * The entry is unlinked from gFreeList (with listRemove()) before it is
+ * returned. Only the entry's start address is compared.
+ *
+ * @return The entry, now on no list, or nullptr if none is in range.
+ */
+[[nodiscard]] Trampoline* findTrampolineInRange(const std::byte* lower, const std::byte* upper) noexcept;
+
+/**
+ * @brief Gets a free trampoline within reach of @p target and puts it on
+ *        gHooks (was TrampolineAlloc).
+ *
+ * The window is (target + limit_up - 0x7fff0000, target + limit_down +
+ * 0x7ff80000), with the lower bound clamped to 1 and the upper bound to
+ * 0xfffffffffff80000 (both 64-bit constants truncate to 32 bits on Win32, as
+ * in the original). gFreeList is searched first; if nothing is in range a new
+ * block is allocated with blockAlloc() and its entries are spliced in front of
+ * gFreeList (new entries first, then the existing list), then the search is
+ * repeated.
+ *
+ * Unlike the original, a failed blockAlloc() leaves gFreeList unchanged
+ * (ARCHITECTURE.md §9), and the old list head's pPrevTrampoline is set to the
+ * new block's last entry (ruling D2).
+ *
+ * @param api        Seam passed to blockAlloc().
+ * @param target     The hook target.
+ * @param limit_up   PatchData::limit_up from disassembleAndSkip() (0 on x86).
+ * @param limit_down PatchData::limit_down from disassembleAndSkip() (0 on x86).
+ * @param block_size Passed to blockAlloc(); Mhook_SetHook passes allocationBlockSize().
+ * @return The trampoline, now the head of gHooks, or nullptr on failure.
+ */
+[[nodiscard]] Trampoline* trampolineAlloc(IWin32Api& api,
+                                          const std::byte* target,
+                                          std::int64_t limit_up,
+                                          std::int64_t limit_down,
+                                          std::size_t block_size) noexcept;
+
+/**
+ * @brief Finds the gHooks entry whose codeTrampoline is @p hooked_function (was TrampolineGet).
+ *
+ * @return The entry, or nullptr if no hook has that trampoline address.
+ */
+[[nodiscard]] Trampoline* trampolineGet(TrampolineAddress hooked_function) noexcept;
+
+/**
+ * @brief Removes @p trampoline from gHooks (was TrampolineFree).
+ *
+ * If @p never_used is true (Mhook_SetHook's failure path) the entry is put back
+ * at the head of gFreeList. Otherwise (Mhook_Unhook) it is deliberately leaked:
+ * a thread may still return into its code, so it is never reused or freed
+ * (ARCHITECTURE.md §5).
+ *
+ * @param trampoline Entry on gHooks.
+ * @param never_used True if no thread can have executed the trampoline's code.
+ */
+void trampolineFree(Trampoline& trampoline, bool never_used) noexcept;
+
 }  // namespace mhook::detail
