@@ -65,6 +65,11 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - ASan Debug (x64 and Win32): 3/3 passing, and `mhook-test-app` prints no AddressSanitizer report.
 - `mhook-test-app` parity against the 0001 baseline, ignoring HeapAlloc/NtClose lines: 5/5 runs identical on x64 and 5/5 on Win32.
 - Format gate: `scripts/check_format.sh` reports 7 files clean (all new files are gated).
+- `/verify-task` PASS. `/pr-review`: feature LGTM, security PASS (no CRITICAL/HIGH). Applied from review:
+  - The default `Win32Api` Toolhelp forwarders fail like the real API (`INVALID_HANDLE_VALUE`/`FALSE`, `ERROR_PROC_NOT_FOUND`) instead of calling a NULL pointer (MEDIUM, CWE-476; the old globals had the same gap).
+  - Configure prints a `STATUS` notice when the `mhook` library contains test-only entry points (MEDIUM, CWE-489). A configure-time Release ban was not added, because a multi-config generator does not know the configuration when it configures.
+  - `FakeWin32Api::thread32First/Next` reject unknown snapshot handles.
+  - After these fixes: 3/3 tests pass on x64 and Win32, and test-app parity is OK on both.
 
 **Reconciliation note:**
 - 01 *consumed*. Parameter names and private members follow the coding standard (`snake_case`, `_snake_case`) rather than the spec snippet's camelCase. The header also declares `defaultWin32Api()`, which the spec snippet omitted.
@@ -72,6 +77,28 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - 03 *consumed*, with these departures: `FakeThread` fields are `thread_id`/`ip_sequence` and the unused `suspendCount` field is dropped, since the fake tracks it internally. Handles are real owned events, not synthetic values (Phase R). `virtualQuery`/`virtualAlloc` fail rather than "always succeed", because a fake success pointer would be written through by `BlockAlloc`. `getThreadContextCallCount` was added.
 - 04 *consumed*. `GivesUpAfterThreeRetries` asserts `resumeCallCount == 4`, not the spec's 3 (Phase R). Both tests also call `CallResumeOtherThreadsForTest`, which releases the global handle list and asserts the post-resume count.
 
+**Gate status (2026-12-20):** all three stories ✅. ctest passes `mhook_tests` 3/3 in x64 and Win32 Debug, plain and ASan. A default configure fetches nothing and does not configure `mhook/tests`. `mhook-test-app` output matches the 0001 baseline on x64 and Win32. `/pr-review` passed for every story: feature LGTM, security PASS. `/link-check` found 0 problems. Architectures built and run: x64 and Win32 (Debug). Not exercised: Release builds, and the non-MSVC `-Werror` branch.
+
 ## Milestone 3 - closing summary
 
-Not yet reached. This milestone has not been started.
+**Delivered:**
+- GoogleTest/GoogleMock v1.15.2 via `FetchContent`, pinned by commit hash, behind `MHOOK_BUILD_TESTS` (default OFF). It is ASan-compatible.
+- `mhook_tests`, registered with ctest per case (`DISCOVERY_MODE PRE_TEST`), at `/W4 /WX`.
+- The `mhook::IWin32Api` seam, threaded through `mhook.cpp`'s suspension and allocation paths with no behaviour change.
+- `FakeWin32Api` and two demonstrative mock tests of `SuspendOneThread`'s retry and give-up branches.
+
+**Decisions ratified during the run** (no user fork was needed; all are recorded above):
+- Six Phase R spec corrections.
+- The hash pin instead of a tag pin.
+- A CMake 3.18 floor.
+- GoogleTest is instrumented under ASan.
+- The fake hands out real owned handles.
+- Toolhelp is resolved lazily on the first `Mhook_*` call (ARCHITECTURE.md §6).
+
+**Follow-ups for later milestones:**
+- 0005, from the review: tests for a `createToolhelp32Snapshot` failure, a zero-thread process, and a failed `suspendThread`.
+- 0005: a fixture teardown that always resumes, and a handle-count check (`GetProcessHandleCount`).
+- 0005: consider seaming `Sleep`, so that retry tests do not cost 100 ms each.
+- 0008: in CI, pre-populate the GoogleTest source with `FETCHCONTENT_FULLY_DISCONNECTED`, and run test jobs without secrets.
+- 0008: consider `/guard:cf`.
+- Before any packaging or install rule exists, make it refuse a library built with `MHOOK_BUILD_TESTS=ON`.

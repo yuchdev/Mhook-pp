@@ -42,12 +42,32 @@ public:
         _thread32_next = reinterpret_cast<Thread32NextFn>(GetProcAddress(kernel32, "Thread32Next"));
     }
 
+    // If kernel32 ever lacked an export, fail the way the real function fails
+    // (mhook.cpp already handles these failures) instead of calling NULL.
     HANDLE createToolhelp32Snapshot(DWORD flags, DWORD process_id) override
     {
+        if (_create_toolhelp32_snapshot == nullptr) {
+            SetLastError(ERROR_PROC_NOT_FOUND);
+            return INVALID_HANDLE_VALUE;
+        }
         return _create_toolhelp32_snapshot(flags, process_id);
     }
-    BOOL thread32First(HANDLE snapshot, LPTHREADENTRY32 entry) override { return _thread32_first(snapshot, entry); }
-    BOOL thread32Next(HANDLE snapshot, LPTHREADENTRY32 entry) override { return _thread32_next(snapshot, entry); }
+    BOOL thread32First(HANDLE snapshot, LPTHREADENTRY32 entry) override
+    {
+        if (_thread32_first == nullptr) {
+            SetLastError(ERROR_PROC_NOT_FOUND);
+            return FALSE;
+        }
+        return _thread32_first(snapshot, entry);
+    }
+    BOOL thread32Next(HANDLE snapshot, LPTHREADENTRY32 entry) override
+    {
+        if (_thread32_next == nullptr) {
+            SetLastError(ERROR_PROC_NOT_FOUND);
+            return FALSE;
+        }
+        return _thread32_next(snapshot, entry);
+    }
 
     HANDLE openThread(DWORD access, BOOL inherit_handle, DWORD thread_id) override
     {

@@ -61,13 +61,23 @@ HANDLE FakeWin32Api::createToolhelp32Snapshot(DWORD /*flags*/, DWORD /*process_i
 
 BOOL FakeWin32Api::thread32First(HANDLE snapshot, LPTHREADENTRY32 entry)
 {
-    _snapshot_cursor[snapshot] = 0;
+    auto it = _snapshot_cursor.find(snapshot);
+    if (it == _snapshot_cursor.end()) {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
+    it->second = 0;
     return fillEntry(0, entry);
 }
 
 BOOL FakeWin32Api::thread32Next(HANDLE snapshot, LPTHREADENTRY32 entry)
 {
-    size_t& cursor = _snapshot_cursor[snapshot];
+    auto it = _snapshot_cursor.find(snapshot);
+    if (it == _snapshot_cursor.end()) {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
+    size_t& cursor = it->second;
     if (cursor < _threads.size()) {
         ++cursor;
     }
