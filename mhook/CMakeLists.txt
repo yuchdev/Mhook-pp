@@ -1,6 +1,7 @@
 set(TARGET mhook)
 
-file(GLOB SOURCES src/*.cpp include/mhook/*.h)
+# src/*.h are private headers (mhook_internal.h), listed for IDE visibility.
+file(GLOB SOURCES src/*.cpp src/*.h include/mhook/*.h)
 include_directories(include)
 
 add_library(${TARGET} ${SOURCES})

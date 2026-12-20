@@ -6,6 +6,8 @@ add_executable(${TARGET}
   suspend_other_threads_mock_test.cpp
 )
 target_link_libraries(${TARGET} PRIVATE mhook GTest::gtest_main GTest::gmock)
+# Tests call mhook internals through the private header mhook/src/mhook_internal.h.
+target_include_directories(${TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 
 # Same warnings-as-errors gate as the product targets (milestone 0002).
 if (MSVC)

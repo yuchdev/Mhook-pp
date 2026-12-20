@@ -22,6 +22,9 @@
 #include <stdio.h>
 #include <tlhelp32.h>
 
+#include <mutex>
+#include <new>
+
 // C4324: vendored disasm.h pads an aligned struct; disasm is frozen, so the
 // warning is silenced at this include site only.
 #ifdef _MSC_VER
@@ -34,6 +37,8 @@
 #endif
 #include <mhook/mhook.h>
 #include <mhook/win32_api.h>
+
+#include "mhook_internal.h"
 
 //=========================================================================
 #ifndef cntof
@@ -152,8 +157,6 @@ struct MHOOKS_PATCHDATA
 
 //=========================================================================
 // Global vars
-static BOOL g_bVarsInitialized = FALSE;
-static CRITICAL_SECTION g_cs;
 static MHOOKS_TRAMPOLINE* g_pHooks = NULL;
 static MHOOKS_TRAMPOLINE* g_pFreeList = NULL;
 static DWORD g_nHooksInUse = 0;
@@ -212,19 +215,16 @@ static VOID ListPrepend(MHOOKS_TRAMPOLINE** pListHead, MHOOKS_TRAMPOLINE* pNode)
 }
 
 //=========================================================================
-static VOID EnterCritSec()
+// Global lock; see mhook_internal.h. Placement-new into static storage that is
+// never destroyed (the same pattern as mhook::defaultWin32Api()), so the lock
+// outlives every other static and Mhook_Unhook stays usable from another
+// static destructor. The function-local static gives thread-safe first-use
+// initialisation, replacing the old racy g_bVarsInitialized flag.
+mhook::detail::CriticalSection& mhook::detail::hookLock() noexcept
 {
-    if (!g_bVarsInitialized) {
-        InitializeCriticalSection(&g_cs);
-        g_bVarsInitialized = TRUE;
-    }
-    EnterCriticalSection(&g_cs);
-}
-
-//=========================================================================
-static VOID LeaveCritSec()
-{
-    LeaveCriticalSection(&g_cs);
+    alignas(CriticalSection) static unsigned char storage[sizeof(CriticalSection)];
+    static CriticalSection* const instance = new (storage) CriticalSection;
+    return *instance;
 }
 
 //=========================================================================
@@ -846,8 +846,8 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
     PVOID pSystemFunction = *ppSystemFunction;
     // real Win32 calls by default; the seam is documented in mhook/win32_api.h
     mhook::IWin32Api& api = mhook::defaultWin32Api();
-    // ensure thread-safety
-    EnterCritSec();
+    // ensure thread-safety; held until the function returns
+    std::scoped_lock lock {mhook::detail::hookLock()};
     ODPRINTF((L"mhooks: Mhook_SetHook: Started on the job: %p / %p", pSystemFunction, pHookFunction));
     // find the real functions (jump over jump tables, if any)
     pSystemFunction = SkipJumps((PBYTE)pSystemFunction);
@@ -965,7 +965,6 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
     else {
         ODPRINTF((L"mhooks: disassembly signals %d bytes (unacceptable)", dwInstructionLength));
     }
-    LeaveCritSec();
     return (pTrampoline != NULL);
 }
 
@@ -977,7 +976,8 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
     // real Win32 calls by default; the seam is documented in mhook/win32_api.h
     mhook::IWin32Api& api = mhook::defaultWin32Api();
     PVOID pHookedFunction = *ppHookedFunction;
-    EnterCritSec();
+    // held until the function returns
+    std::scoped_lock lock {mhook::detail::hookLock()};
     // get the trampoline structure that corresponds to our function
     MHOOKS_TRAMPOLINE* pTrampoline = TrampolineGet((PBYTE)pHookedFunction);
     if (pTrampoline) {
@@ -1015,7 +1015,6 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
         // make the other guys runnable
         ResumeOtherThreads(api);
     }
-    LeaveCritSec();
     return bRet;
 }
 
