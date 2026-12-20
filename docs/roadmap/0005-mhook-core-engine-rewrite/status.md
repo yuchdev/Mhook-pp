@@ -4,7 +4,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
-| 01.0 | Global state and trampoline data structures | ⬜ Not started | ⬜ |
+| 01.0 | Global state and trampoline data structures | ✅ Complete | ✅ |
 | 02.0 | Hook placement logic rewrite | ⬜ Not started | ⬜ |
 | 03.0 | Trampoline memory management rewrite | ⬜ Not started | ⬜ |
 | 04.0 | Thread-safety rewrite using the Win32 API seam | ⬜ Not started | ⬜ |
@@ -36,11 +36,32 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 ## Task details
 
-### Story 01.0 - Global state and trampoline data structures (⬜ Not started)
+### Story 01.0 - Global state and trampoline data structures (✅ 2026-12-21)
 
-**Delivered:** Not yet — see [README.md](01.0-global-state-and-trampoline-data-structures/README.md) for planned scope.
+**Delivered:**
+- `mhook/src/mhook_internal.h` (new, private, `mhook::detail`, ruling D4):
+  - `CriticalSection`, a BasicLockable RAII owner of a `CRITICAL_SECTION`;
+  - `hookLock()`, a never-destroyed instance with thread-safe first-use initialisation (D5), which replaces `g_cs`, `g_bVarsInitialized` and `EnterCritSec`/`LeaveCritSec`;
+  - `Address<Tag>` with `SystemFunctionAddress`, `HookFunctionAddress` and `TrampolineAddress`;
+  - `cMaxCodeBytes`/`cMaxRips`, which replace the `MHOOKS_MAX_*` macros;
+  - `Trampoline`, which replaces `MHOOKS_TRAMPOLINE`: three `std::array<std::byte, 32>` code buffers and the original field names and order. Its size is pinned by `static_assert` at 136 bytes on x64 and 116 on Win32, and it stays an implicit-lifetime aggregate.
+- `mhook.cpp`: `Mhook_SetHook`/`Mhook_Unhook` hold the lock with `std::scoped_lock` over the same region as before, and use sites are converted mechanically. `TrampolineGet` is keyed by `TrampolineAddress`.
+- A formatting-only commit (658c623) took `mhook.cpp` out of the format-gate exclusion list (D7). `mhook_tests` gains `mhook/src` on its include path.
+- Commits: 658c623, 445cd90, 62d8869, d42aec2, plus the review follow-up.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:**
+- `mhook/tests/trampoline_struct_tests.cpp` has 7 tests plus `static_assert`s: the default state, buffer sizes, zeroed storage equal to the default state (field by field), the pairwise non-convertibility of the address types, `Address` equality, `CriticalSection` serialisation and recursion, and `hookLock()` identity and serialisation under contention.
+- ctest passes 50/50 on x64 and Win32 in Debug, Release and ASan (the ASan runtime directory must be on `PATH`). `mhook-test-app` output matches the 0001 baseline in Debug and Release on both architectures, and the format gate is clean.
+- Spec compliance: task 01 PASS. Reviews: feature-reviewer LGTM, security-auditor PASS. Both review suggestions are applied: a comment on the `/Zc:threadSafeInit` dependency, and a contention test of `hookLock()`.
+
+**Reconciliation note:**
+- Task 01: consumed, as amended by D4, D5 and D13. Thread-handle RAII moves to 04.0/01.
+- Task 02: consumed, with names per D6 (`cMaxCodeBytes`). `Trampoline` keeps the original field names on purpose, and `cbOverwrittenCode` stays a `DWORD`, which keeps the size the same.
+- Task 03: consumed, with extra tests beyond the spec.
+
+**Follow-ups:**
+- A security-auditor LOW finding goes to story 02.0: add a bound check that the copied prologue plus the emitted jump fit in `cMaxCodeBytes`. The 14-byte long-jump form would need 33 bytes, one over, and is reachable only if `TrampolineAlloc`'s ±2 GB bound is violated. The old code had the same limit.
+- Docs that still say `MHOOKS_TRAMPOLINE`/`g_cs` (`ARCHITECTURE.md`, `CLAUDE.md`, `.claude/agents/*`, `docs/security/README.md`) are updated in one pass at milestone close, since stories 02.0-04.0 rename more.
 
 ### Story 02.0 - Hook placement logic rewrite (⬜ Not started)
 

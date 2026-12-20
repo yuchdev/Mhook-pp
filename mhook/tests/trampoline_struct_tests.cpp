@@ -107,11 +107,21 @@ TEST(CriticalSectionTests, IsRecursiveOnTheOwningThread)
     SUCCEED();
 }
 
-TEST(CriticalSectionTests, HookLockIsOneProcessWideInstance)
+TEST(CriticalSectionTests, HookLockIsOneProcessWideInstanceThatSerializes)
 {
     EXPECT_EQ(&hookLock(), &hookLock());
-    const std::scoped_lock guard {hookLock()};
-    SUCCEED();
+    int counter = 0;
+    const auto increment = [&] {
+        for (int i = 0; i < 50000; ++i) {
+            const std::scoped_lock guard {hookLock()};
+            ++counter;
+        }
+    };
+    std::thread first(increment);
+    std::thread second(increment);
+    first.join();
+    second.join();
+    EXPECT_EQ(counter, 100000);
 }
 
 }  // namespace

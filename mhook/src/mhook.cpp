@@ -204,6 +204,7 @@ static VOID ListPrepend(Trampoline** pListHead, Trampoline* pNode)
 // outlives every other static and Mhook_Unhook stays usable from another
 // static destructor. The function-local static gives thread-safe first-use
 // initialisation, replacing the old racy g_bVarsInitialized flag.
+// (This relies on MSVC's /Zc:threadSafeInit, on by default; never disable it.)
 mhook::detail::CriticalSection& mhook::detail::hookLock() noexcept
 {
     alignas(CriticalSection) static unsigned char storage[sizeof(CriticalSection)];
