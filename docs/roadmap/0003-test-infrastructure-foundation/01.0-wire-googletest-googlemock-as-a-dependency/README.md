@@ -1,20 +1,20 @@
 # Story 01.0 - Wire GoogleTest/GoogleMock as a dependency
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** [docs/roadmap/0002-cxx20-toolchain-baseline/plan.md](/docs/roadmap/0002-cxx20-toolchain-baseline/plan.md) (GoogleTest/GoogleMock headers assume a modern C++ standard, already raised to C++20 by that milestone)
 
 ## Scope
 
-This story chooses and documents a dependency strategy for GoogleTest/GoogleMock — CMake `FetchContent`, pinned to a specific GoogleTest release tag — and wires it at the root `CMakeLists.txt` so that `disasm/tests/` and `mhook/tests/` (added in story 02.0) can each `target_link_libraries(... GTest::gtest_main GTest::gmock)`. `FetchContent` is recommended over requiring vcpkg/Conan specifically because this avoids adding a system-level package-manager dependency for a small Windows-only library — a contributor can still build the whole project with nothing more than CMake and a Visual Studio toolchain, which is the project's existing build story per `CLAUDE.md`.
+This story chooses and documents a dependency strategy for GoogleTest/GoogleMock — CMake `FetchContent`, pinned to a specific GoogleTest release tag — and wires it at the root `CMakeLists.txt` so that `mhook/tests/` (added in story 02.0) can `target_link_libraries(... GTest::gtest_main GTest::gmock)`. `FetchContent` is recommended over requiring vcpkg/Conan specifically because this avoids adding a system-level package-manager dependency for a small Windows-only library — a contributor can still build the whole project with nothing more than CMake and a Visual Studio toolchain, which is the project's existing build story per `CLAUDE.md`.
 
 ## Tasks
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Choose and wire dependency manager](01-choose-and-wire-dependency-manager.md) | ⬜ Not started | 02 |
-| 02 | [Add GTest/GMock to the build](02-add-gtest-gmock-to-build.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Choose and wire dependency manager](01-choose-and-wire-dependency-manager.md) | ✅ Complete | 02 |
+| 02 | [Add GTest/GMock to the build](02-add-gtest-gmock-to-build.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 
