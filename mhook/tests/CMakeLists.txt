@@ -4,6 +4,7 @@ add_executable(${TARGET}
   smoke_test.cpp
   fake_win32_api.cpp
   suspend_other_threads_mock_test.cpp
+  trampoline_struct_tests.cpp
 )
 target_link_libraries(${TARGET} PRIVATE mhook GTest::gtest_main GTest::gmock)
 # Tests call mhook internals through the private header mhook/src/mhook_internal.h.
