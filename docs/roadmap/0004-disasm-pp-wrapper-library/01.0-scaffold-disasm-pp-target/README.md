@@ -1,7 +1,7 @@
 # Story 01.0 - Scaffold the disasm-pp target
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** [docs/roadmap/0001-repository-restructuring/plan.md](/docs/roadmap/0001-repository-restructuring/plan.md) (needs `disasm/` already relocated to `disasm/{src,include/disasm}` with a buildable `disasm` CMake target to link against)
 
 ## Scope
@@ -12,9 +12,9 @@ This story stands up `disasm-pp/src/` and `disasm-pp/include/disasm-pp/` — mir
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Create disasm-pp directory skeleton](01-create-disasm-pp-directory-skeleton.md) | ⬜ Not started | 02 |
-| 02 | [Wire disasm-pp CMakeLists and root registration](02-wire-disasm-pp-cmakelists-and-root-registration.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Create disasm-pp directory skeleton](01-create-disasm-pp-directory-skeleton.md) | ✅ Complete | 02 |
+| 02 | [Wire disasm-pp CMakeLists and root registration](02-wire-disasm-pp-cmakelists-and-root-registration.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

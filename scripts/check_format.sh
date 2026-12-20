@@ -17,8 +17,8 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 # --- Gated product directories ----------------------------------------------
-# Later milestones append theirs here (disasm-pp/ in 0004, test dirs, ...).
-product_dirs=(mhook mhook-test-app)
+# Later milestones append theirs here (disasm-pp/ added in 0004; test dirs, ...).
+product_dirs=(mhook mhook-test-app disasm-pp)
 
 # --- Exclusions (the only place they live in this script) -------------------
 # disasm/: vendored and frozen in its entirety ("wrap, don't rewrite"), never

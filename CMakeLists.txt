@@ -53,5 +53,6 @@ if (MHOOK_BUILD_TESTS)
 endif ()
 
 add_subdirectory(disasm)
+add_subdirectory(disasm-pp)
 add_subdirectory(mhook)
 add_subdirectory(mhook-test-app)
