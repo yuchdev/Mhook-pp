@@ -699,27 +699,36 @@ static BOOL SuspendOtherThreads(mhook::IWin32Api& api, PBYTE pbCode, DWORD cbByt
 }
 
 //=========================================================================
-// if IP-relative addressing has been detected, fix up the code so the
-// offset points to the original location
-static void FixupIPRelativeAddressing(PBYTE pbNew, PBYTE pbOriginal, const PatchData* pdata)
+// Internal function; see mhook_internal.h.
+//
+// If IP-relative addressing has been detected, fix up the copied code so each
+// displacement still points to the original location.
+//=========================================================================
+void mhook::detail::fixupIpRelativeAddressing(std::span<std::byte> trampoline_code,
+                                              std::int64_t trampoline_to_target_offset,
+                                              const PatchData& patch_data) noexcept
 {
 #if defined _M_X64
-    std::int64_t diff = pbNew - pbOriginal;
-    for (std::size_t i = 0; i < pdata->rip_count; i++) {
-        DWORD dwNewDisplacement = (DWORD)(pdata->rips[i].displacement - diff);
+    for (std::size_t i = 0; i < patch_data.rip_count; i++) {
+        const RipInfo& rip = patch_data.rips[i];
+        assert(rip.offset + sizeof(std::uint32_t) <= trampoline_code.size());
+        // (DWORD)(displacement - offset) in the original; unsigned wrap-around
+        // yields the same low 32 bits without signed-overflow UB.
+        const auto new_displacement = static_cast<std::uint32_t>(
+            static_cast<std::uint64_t>(rip.displacement) - static_cast<std::uint64_t>(trampoline_to_target_offset));
         ODPRINTF(
             (L"mhooks: fixing up RIP instruction operand for code at 0x%p: "
              L"old displacement: 0x%8.8x, new displacement: 0x%8.8x",
-             pbNew + pdata->rips[i].offset,
-             (DWORD)pdata->rips[i].displacement,
-             dwNewDisplacement));
-        *(PDWORD)(pbNew + pdata->rips[i].offset) = dwNewDisplacement;
+             trampoline_code.data() + rip.offset,
+             static_cast<DWORD>(rip.displacement),
+             new_displacement));
+        std::memcpy(trampoline_code.data() + rip.offset, &new_displacement, sizeof(new_displacement));
     }
 #else
-    // C4100: no RIP-relative fixup exists on x86; parameters intentionally unused.
-    UNREFERENCED_PARAMETER(pbNew);
-    UNREFERENCED_PARAMETER(pbOriginal);
-    UNREFERENCED_PARAMETER(pdata);
+    // No RIP-relative fixup exists on x86; parameters intentionally unused.
+    static_cast<void>(trampoline_code);
+    static_cast<void>(trampoline_to_target_offset);
+    static_cast<void>(patch_data);
 #endif
 }
 
@@ -952,9 +961,10 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
                     ODPRINTF((L"mhooks: Mhook_SetHook: updated the trampoline"));
 
                     // fix up any IP-relative addressing in the code
-                    FixupIPRelativeAddressing(reinterpret_cast<PBYTE>(pTrampoline->codeTrampoline.data()),
-                                              (PBYTE)pSystemFunction,
-                                              &patchdata);
+                    mhook::detail::fixupIpRelativeAddressing(
+                        pTrampoline->codeTrampoline,
+                        pTrampoline->codeTrampoline.data() - static_cast<std::byte*>(pSystemFunction),
+                        patchdata);
 
                     DWORD_PTR dwDistance = (PBYTE)pHookFunction < (PBYTE)pSystemFunction
                         ? (PBYTE)pSystemFunction - (PBYTE)pHookFunction

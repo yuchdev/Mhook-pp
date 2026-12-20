@@ -328,4 +328,34 @@ struct PatchData
                                                             std::size_t min_bytes,
                                                             PatchData& patch_data) noexcept;
 
+/**
+ * @brief Re-targets the RIP-relative displacements recorded by
+ *        disassembleAndSkip() after the instructions they belong to were copied
+ *        from the target into a trampoline.
+ *
+ * For each recorded RipInfo, writes the 4-byte little-endian disp32
+ * `displacement - trampoline_to_target_offset` at `trampoline_code[offset]`,
+ * so the copied instruction still addresses the original memory. The result is
+ * truncated to 32 bits exactly as the original code did; it is computed with
+ * unsigned arithmetic, which gives the same bits without signed overflow.
+ * TrampolineAlloc's window (derived from PatchData's limits) is what keeps the
+ * true value within ±2 GB.
+ *
+ * On x86 builds there is no RIP-relative addressing: the function compiles to
+ * a no-op and modifies nothing (ARCHITECTURE.md §8).
+ *
+ * @param trampoline_code             The trampoline's copy of the target code
+ *                                    (Trampoline::codeTrampoline). Each record's
+ *                                    offset + 4 must lie inside it (checked by
+ *                                    assert in Debug builds).
+ * @param trampoline_to_target_offset Address of trampoline_code minus address of
+ *                                    the target code it was copied from.
+ * @param patch_data                  Records produced by disassembleAndSkip().
+ *
+ * Thread safety: writes only @p trampoline_code; the caller holds hookLock().
+ */
+void fixupIpRelativeAddressing(std::span<std::byte> trampoline_code,
+                               std::int64_t trampoline_to_target_offset,
+                               const PatchData& patch_data) noexcept;
+
 }  // namespace mhook::detail
