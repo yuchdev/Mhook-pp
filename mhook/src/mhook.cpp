@@ -19,27 +19,28 @@
 // IN THE SOFTWARE.
 
 #include <Windows.h>
+#include <cassert>
+#include <cctype>
+#include <cstdarg>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <cwctype>
 #include <stdio.h>
 #include <tlhelp32.h>
 
+#include <algorithm>
 #include <initializer_list>
 #include <mutex>
 #include <new>
+#include <optional>
+#include <span>
 #include <type_traits>
 
-// C4324: vendored disasm.h pads an aligned struct; disasm is frozen, so the
-// warning is silenced at this include site only.
-#ifdef _MSC_VER
-#    pragma warning(push)
-#    pragma warning(disable : 4324)
-#endif
-#include <disasm/disasm.h>
-#ifdef _MSC_VER
-#    pragma warning(pop)
-#endif
+// All decoding goes through disasm-pp (milestone 0004); mhook includes no
+// disasm header and calls no disasm C function (ruling D8).
+#include <disasm-pp/disasm.hpp>
 #include <mhook/mhook.h>
 #include <mhook/win32_api.h>
 
@@ -129,19 +130,8 @@ using mhook::detail::Trampoline;
 //=========================================================================
 // The patch data structures - store info about rip-relative instructions
 // during hook placement
-struct MHOOKS_RIPINFO
-{
-    DWORD dwOffset;
-    S64 nDisplacement;
-};
-
-struct MHOOKS_PATCHDATA
-{
-    S64 nLimitUp;
-    S64 nLimitDown;
-    DWORD nRipCnt;
-    MHOOKS_RIPINFO rips[mhook::detail::cMaxRips];
-};
+// (mhook::detail::RipInfo and mhook::detail::PatchData, declared in mhook_internal.h)
+using mhook::detail::PatchData;
 
 //=========================================================================
 // Global vars
@@ -445,7 +435,10 @@ static Trampoline* FindTrampolineInRange(PBYTE pLower, PBYTE pUpper)
 // Will try to allocate the trampoline structure within 2 gigabytes of
 // the target function.
 //=========================================================================
-static Trampoline* TrampolineAlloc(mhook::IWin32Api& api, PBYTE pSystemFunction, S64 nLimitUp, S64 nLimitDown)
+static Trampoline* TrampolineAlloc(mhook::IWin32Api& api,
+                                   PBYTE pSystemFunction,
+                                   std::int64_t nLimitUp,
+                                   std::int64_t nLimitDown)
 {
     Trampoline* pTrampoline = NULL;
 
@@ -708,19 +701,19 @@ static BOOL SuspendOtherThreads(mhook::IWin32Api& api, PBYTE pbCode, DWORD cbByt
 //=========================================================================
 // if IP-relative addressing has been detected, fix up the code so the
 // offset points to the original location
-static void FixupIPRelativeAddressing(PBYTE pbNew, PBYTE pbOriginal, MHOOKS_PATCHDATA* pdata)
+static void FixupIPRelativeAddressing(PBYTE pbNew, PBYTE pbOriginal, const PatchData* pdata)
 {
 #if defined _M_X64
-    S64 diff = pbNew - pbOriginal;
-    for (DWORD i = 0; i < pdata->nRipCnt; i++) {
-        DWORD dwNewDisplacement = (DWORD)(pdata->rips[i].nDisplacement - diff);
+    std::int64_t diff = pbNew - pbOriginal;
+    for (std::size_t i = 0; i < pdata->rip_count; i++) {
+        DWORD dwNewDisplacement = (DWORD)(pdata->rips[i].displacement - diff);
         ODPRINTF(
             (L"mhooks: fixing up RIP instruction operand for code at 0x%p: "
              L"old displacement: 0x%8.8x, new displacement: 0x%8.8x",
-             pbNew + pdata->rips[i].dwOffset,
-             (DWORD)pdata->rips[i].nDisplacement,
+             pbNew + pdata->rips[i].offset,
+             (DWORD)pdata->rips[i].displacement,
              dwNewDisplacement));
-        *(PDWORD)(pbNew + pdata->rips[i].dwOffset) = dwNewDisplacement;
+        *(PDWORD)(pbNew + pdata->rips[i].offset) = dwNewDisplacement;
     }
 #else
     // C4100: no RIP-relative fixup exists on x86; parameters intentionally unused.
@@ -731,137 +724,175 @@ static void FixupIPRelativeAddressing(PBYTE pbNew, PBYTE pbOriginal, MHOOKS_PATC
 }
 
 //=========================================================================
+// Internal helpers for disassembleAndSkip and its caller.
+//=========================================================================
+namespace
+{
+
+/// disasm-pp decode mode for the architecture mhook is built for.
+#ifdef _M_IX86
+constexpr disasmpp::Mode cDecodeMode = disasmpp::Mode::X86;
+#elif defined _M_X64
+constexpr disasmpp::Mode cDecodeMode = disasmpp::Mode::X64;
+#else
+#    error unsupported platform
+#endif
+
+/// True for the categories at which disassembleAndSkip must stop: returns,
+/// jumps and calls cannot be relocated into a trampoline. These are exactly
+/// the original's ITYPE_RET, ITYPE_BRANCH, ITYPE_BRANCHCC, ITYPE_CALL and
+/// ITYPE_CALLCC, which disasm-pp maps one-to-one to the five categories below.
+/// Every enumerator is listed (no default), so the mapping is visibly exhaustive.
+[[nodiscard]] constexpr bool endsRelocatableCode(disasmpp::Category category) noexcept
+{
+    switch (category) {
+        case disasmpp::Category::Ret:
+        case disasmpp::Category::Branch:
+        case disasmpp::Category::ConditionalBranch:
+        case disasmpp::Category::Call:
+        case disasmpp::Category::ConditionalCall:
+            return true;
+        case disasmpp::Category::Other:
+        case disasmpp::Category::Mov:
+        case disasmpp::Category::Lea:
+        case disasmpp::Category::Nop:
+            return false;
+    }
+    return false;
+}
+
+#if defined _M_X64
+/// x64: true if @p instruction is the IP-relative form disassembleAndSkip can
+/// relocate: `mov`/`lea` with a 64-bit operand size, two operands, and a
+/// `[rip+disp32]` operand in position 1 (`mov reg, [rip+d]`) or 0
+/// (`mov [rip+d], reg`) whose register is RIP.
+///
+/// The original tested operand 1 and then operand 0, each for OP_IPREL plus
+/// AMD64_REG_RIP; disasm-pp reports only the first OP_IPREL operand. The two
+/// agree because an instruction has at most one OP_IPREL operand: x86 encodes
+/// at most one ModRM memory operand, and disasm's only other OP_IPREL source,
+/// a relative branch/call target, never occurs on a Mov or Lea. So "operand 1
+/// or operand 0 is OP_IPREL with RIP" is "the OP_IPREL operand is 0 or 1 and
+/// uses RIP". (operand_count == 2 already bounds the index to 0 or 1; the
+/// explicit test keeps the original's two positions visible.)
+[[nodiscard]] bool isSupportedRipRelative(const disasmpp::DecodedInstruction& instruction) noexcept
+{
+    const bool is_mov_or_lea =
+        instruction.category == disasmpp::Category::Mov || instruction.category == disasmpp::Category::Lea;
+    const bool has_rip_operand_0_or_1 = instruction.rip_relative_operand.has_value()
+        && *instruction.rip_relative_operand <= 1 && instruction.rip_relative_operand_uses_rip;
+    return is_mov_or_lea && instruction.is_relative && instruction.operand_size == 8 && instruction.operand_count == 2
+        && has_rip_operand_0_or_1;
+}
+#endif
+
+/// Number of bytes at @p target that Mhook_SetHook lets disassembleAndSkip
+/// read (ruling D9): cMaxCodeBytes, cut short at the end of the memory region
+/// that contains @p target. disasmpp::Decode copies up to 15 bytes of its input
+/// eagerly, even for a 1-byte instruction, so an unclamped span over a target
+/// near the end of its region could read into the next, possibly unmapped,
+/// page. If the query fails, cMaxCodeBytes is used, as the ruling specifies.
+[[nodiscard]] std::size_t decodableCodeSize(mhook::IWin32Api& api, const std::byte* target) noexcept
+{
+    MEMORY_BASIC_INFORMATION mbi {};
+    if (api.virtualQuery(target, &mbi, sizeof(mbi)) == 0) {
+        return mhook::detail::cMaxCodeBytes;
+    }
+    const std::byte* const region_end = static_cast<const std::byte*>(mbi.BaseAddress) + mbi.RegionSize;
+    if (region_end <= target) {
+        return 0;  // not reachable for a successful query; read nothing rather than guess
+    }
+    return (std::min)(mhook::detail::cMaxCodeBytes, static_cast<std::size_t>(region_end - target));
+}
+
+}  // namespace
+
+//=========================================================================
+// Internal function; see mhook_internal.h.
+//
 // Examine the machine code at the target function's entry point, and
 // skip bytes in a way that we'll always end on an instruction boundary.
 // We also detect branches and subroutine calls (as well as returns)
 // at which point disassembly must stop.
 // Finally, detect and collect information on IP-relative instructions
 // that we can patch.
-static DWORD DisassembleAndSkip(PVOID pFunction, DWORD dwMinLen, MHOOKS_PATCHDATA* pdata)
+//=========================================================================
+std::optional<std::size_t> mhook::detail::disassembleAndSkip(std::span<const std::byte> code,
+                                                             std::size_t min_bytes,
+                                                             PatchData& patch_data) noexcept
 {
-    DWORD dwRet = 0;
-    pdata->nLimitDown = 0;
-    pdata->nLimitUp = 0;
-    pdata->nRipCnt = 0;
-#ifdef _M_IX86
-    ARCHITECTURE_TYPE arch = ARCH_X86;
-#elif defined _M_X64
-    ARCHITECTURE_TYPE arch = ARCH_X64;
-#else
-#    error unsupported platform
-#endif
-    DISASSEMBLER dis;
-    if (InitDisassembler(&dis, arch)) {
-        INSTRUCTION* pins = NULL;
-        U8* pLoc = (U8*)pFunction;
-        DWORD dwFlags = DISASM_DECODE | DISASM_DISASSEMBLE | DISASM_ALIGNOUTPUT;
-
-        ODPRINTF((L"mhooks: DisassembleAndSkip: Disassembling %p", pLoc));
-        while ((dwRet < dwMinLen) && (pins = GetInstruction(&dis, (ULONG_PTR)pLoc, pLoc, dwFlags))) {
-            ODPRINTF(("mhooks: DisassembleAndSkip: %p:(0x%2.2x) %s", pLoc, pins->Length, pins->String));
-            if (pins->Type == ITYPE_RET) {
-                break;
-            }
-            if (pins->Type == ITYPE_BRANCH) {
-                break;
-            }
-            if (pins->Type == ITYPE_BRANCHCC) {
-                break;
-            }
-            if (pins->Type == ITYPE_CALL) {
-                break;
-            }
-            if (pins->Type == ITYPE_CALLCC) {
-                break;
-            }
-
-#if defined _M_X64
-            BOOL bProcessRip = FALSE;
-            // mov or lea to register from rip+imm32
-            if ((pins->Type == ITYPE_MOV || pins->Type == ITYPE_LEA) && (pins->X86.Relative)
-                && (pins->X86.OperandSize == 8) && (pins->OperandCount == 2) && (pins->Operands[1].Flags & OP_IPREL)
-                && (pins->Operands[1].Register == AMD64_REG_RIP)) {
-                // rip-addressing "mov reg, [rip+imm32]"
-                ODPRINTF(
-                    (L"mhooks: DisassembleAndSkip: found OP_IPREL on operand %d with displacement 0x%x (in memory: "
-                     L"0x%x)",
-                     1,
-                     pins->X86.Displacement,
-                     *(PDWORD)(pLoc + 3)));
-                bProcessRip = TRUE;
-            }
-            // mov or lea to rip+imm32 from register
-            else if ((pins->Type == ITYPE_MOV || pins->Type == ITYPE_LEA) && (pins->X86.Relative)
-                     && (pins->X86.OperandSize == 8) && (pins->OperandCount == 2)
-                     && (pins->Operands[0].Flags & OP_IPREL) && (pins->Operands[0].Register == AMD64_REG_RIP)) {
-                // rip-addressing "mov [rip+imm32], reg"
-                ODPRINTF(
-                    (L"mhooks: DisassembleAndSkip: found OP_IPREL on operand %d with displacement 0x%x (in memory: "
-                     L"0x%x)",
-                     0,
-                     pins->X86.Displacement,
-                     *(PDWORD)(pLoc + 3)));
-                bProcessRip = TRUE;
-            }
-            else if ((pins->OperandCount >= 1) && (pins->Operands[0].Flags & OP_IPREL)) {
-                // unsupported rip-addressing
-                ODPRINTF((L"mhooks: DisassembleAndSkip: found unsupported OP_IPREL on operand %d", 0));
-                // dump instruction bytes to the debug output
-                for (DWORD i = 0; i < pins->Length; i++) {
-                    ODPRINTF((L"mhooks: DisassembleAndSkip: instr byte %2.2d: 0x%2.2x", i, pLoc[i]));
-                }
-                break;
-            }
-            else if ((pins->OperandCount >= 2) && (pins->Operands[1].Flags & OP_IPREL)) {
-                // unsupported rip-addressing
-                ODPRINTF((L"mhooks: DisassembleAndSkip: found unsupported OP_IPREL on operand %d", 1));
-                // dump instruction bytes to the debug output
-                for (DWORD i = 0; i < pins->Length; i++) {
-                    ODPRINTF((L"mhooks: DisassembleAndSkip: instr byte %2.2d: 0x%2.2x", i, pLoc[i]));
-                }
-                break;
-            }
-            else if ((pins->OperandCount >= 3) && (pins->Operands[2].Flags & OP_IPREL)) {
-                // unsupported rip-addressing
-                ODPRINTF((L"mhooks: DisassembleAndSkip: found unsupported OP_IPREL on operand %d", 2));
-                // dump instruction bytes to the debug output
-                for (DWORD i = 0; i < pins->Length; i++) {
-                    ODPRINTF((L"mhooks: DisassembleAndSkip: instr byte %2.2d: 0x%2.2x", i, pLoc[i]));
-                }
-                break;
-            }
-            // follow through with RIP-processing if needed
-            if (bProcessRip) {
-                // calculate displacement relative to function start
-                S64 nAdjustedDisplacement = pins->X86.Displacement + (pLoc - (U8*)pFunction);
-                // store displacement values furthest from zero (both positive and negative)
-                if (nAdjustedDisplacement < pdata->nLimitDown) {
-                    pdata->nLimitDown = nAdjustedDisplacement;
-                }
-                if (nAdjustedDisplacement > pdata->nLimitUp) {
-                    pdata->nLimitUp = nAdjustedDisplacement;
-                }
-                // store patch info
-                if (pdata->nRipCnt < mhook::detail::cMaxRips) {
-                    pdata->rips[pdata->nRipCnt].dwOffset = dwRet + 3;
-                    pdata->rips[pdata->nRipCnt].nDisplacement = pins->X86.Displacement;
-                    pdata->nRipCnt++;
-                }
-                else {
-                    // no room for patch info, stop disassembly
-                    break;
-                }
-            }
-#endif
-
-            dwRet += pins->Length;
-            pLoc += pins->Length;
+    patch_data = PatchData {};
+    std::size_t covered = 0;
+    ODPRINTF((L"mhooks: disassembleAndSkip: Disassembling %p", code.data()));
+    // covered never exceeds code.size(): Decode succeeds only for an
+    // instruction that fits in the span it is given, so subspan is valid.
+    while (covered < min_bytes) {
+        const std::span<const std::byte> remaining = code.subspan(covered);
+        const auto decoded = disasmpp::Decode(remaining, cDecodeMode);
+        if (!decoded) {
+            ODPRINTF((L"mhooks: disassembleAndSkip: %p: decode failed (error %d)",
+                      remaining.data(),
+                      static_cast<int>(decoded.error())));
+            break;
+        }
+        const disasmpp::DecodedInstruction& instruction = *decoded;
+        ODPRINTF((L"mhooks: disassembleAndSkip: %p:(0x%2.2x) category %d",
+                  remaining.data(),
+                  static_cast<unsigned>(instruction.length),
+                  static_cast<int>(instruction.category)));
+        // Check the category first: disasm also marks relative branch and call
+        // targets OP_IPREL, so is_rip_relative is only meaningful after this.
+        if (endsRelocatableCode(instruction.category)) {
+            break;
         }
 
-        CloseDisassembler(&dis);
+#if defined _M_X64
+        if (isSupportedRipRelative(instruction)) {
+            // rip-addressing "mov reg, [rip+imm32]" or "mov [rip+imm32], reg"
+            ODPRINTF(
+                (L"mhooks: disassembleAndSkip: found OP_IPREL on operand %u with displacement 0x%x (in memory: "
+                 L"0x%x)",
+                 *instruction.rip_relative_operand,
+                 static_cast<DWORD>(instruction.displacement),
+                 remaining.size() >= 3 + sizeof(std::uint32_t) ? readUnaligned<std::uint32_t>(remaining.data() + 3)
+                                                               : 0U));
+            // calculate displacement relative to function start
+            const std::int64_t adjusted_displacement = instruction.displacement + static_cast<std::int64_t>(covered);
+            // store displacement values furthest from zero (both positive and negative)
+            patch_data.limit_down = (std::min)(patch_data.limit_down, adjusted_displacement);
+            patch_data.limit_up = (std::max)(patch_data.limit_up, adjusted_displacement);
+            // store patch info
+            if (patch_data.rip_count < cMaxRips) {
+                // +3: REX + opcode + ModRM, hardcoded as in the original (ruling D3)
+                patch_data.rips[patch_data.rip_count] = RipInfo {covered + 3, instruction.displacement};
+                ++patch_data.rip_count;
+            }
+            else {
+                // no room for patch info, stop disassembly
+                break;
+            }
+        }
+        else if (instruction.is_rip_relative) {
+            // unsupported rip-addressing
+            ODPRINTF((L"mhooks: disassembleAndSkip: found unsupported OP_IPREL on operand %u",
+                      instruction.rip_relative_operand.value_or(0)));
+            // dump instruction bytes to the debug output
+            for (std::size_t i = 0; i < instruction.length; i++) {
+                ODPRINTF((L"mhooks: disassembleAndSkip: instr byte %2.2u: 0x%2.2x",
+                          static_cast<unsigned>(i),
+                          static_cast<unsigned>(remaining[i])));
+            }
+            break;
+        }
+#endif
+
+        covered += instruction.length;
     }
 
-    return dwRet;
+    if (covered < min_bytes) {
+        return std::nullopt;
+    }
+    return covered;
 }
 
 //=========================================================================
@@ -878,17 +909,23 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
     pSystemFunction = mhook::detail::skipJumps(static_cast<std::byte*>(pSystemFunction));
     pHookFunction = mhook::detail::skipJumps(static_cast<std::byte*>(pHookFunction));
     ODPRINTF((L"mhooks: Mhook_SetHook: Started on the job: %p / %p", pSystemFunction, pHookFunction));
-    // figure out the length of the overwrite zone
-    MHOOKS_PATCHDATA patchdata = {0};
-    DWORD dwInstructionLength = DisassembleAndSkip(pSystemFunction, MHOOK_JMPSIZE, &patchdata);
-    if (dwInstructionLength >= MHOOK_JMPSIZE) {
+    // figure out the length of the overwrite zone; decode at most cMaxCodeBytes,
+    // and never past the end of the target's memory region (decodableCodeSize)
+    const auto* const target = static_cast<const std::byte*>(pSystemFunction);
+    const std::span<const std::byte> target_code {target, decodableCodeSize(api, target)};
+    PatchData patchdata;
+    const std::optional<std::size_t> overwrite_size =
+        mhook::detail::disassembleAndSkip(target_code, MHOOK_JMPSIZE, patchdata);
+    if (overwrite_size.has_value()) {
+        // at most cMaxCodeBytes, so it fits a DWORD
+        const DWORD dwInstructionLength = static_cast<DWORD>(*overwrite_size);
         ODPRINTF((L"mhooks: Mhook_SetHook: disassembly signals %d bytes", dwInstructionLength));
         // suspend every other thread in this process, and make sure their IP
         // is not in the code we're about to overwrite.
         SuspendOtherThreads(api, (PBYTE)pSystemFunction, dwInstructionLength);
         // allocate a trampoline structure (TODO: it is pretty wasteful to get
         // VirtualAlloc to grab chunks of memory smaller than 100 bytes)
-        pTrampoline = TrampolineAlloc(api, (PBYTE)pSystemFunction, patchdata.nLimitUp, patchdata.nLimitDown);
+        pTrampoline = TrampolineAlloc(api, (PBYTE)pSystemFunction, patchdata.limit_up, patchdata.limit_down);
         if (pTrampoline) {
             ODPRINTF((L"mhooks: Mhook_SetHook: allocated structure at %p", pTrampoline));
             DWORD dwOldProtectSystemFunction = 0;
@@ -988,7 +1025,7 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
         ResumeOtherThreads(api);
     }
     else {
-        ODPRINTF((L"mhooks: disassembly signals %d bytes (unacceptable)", dwInstructionLength));
+        ODPRINTF((L"mhooks: disassembly covers fewer than %d bytes (unacceptable)", MHOOK_JMPSIZE));
     }
     return (pTrampoline != NULL);
 }

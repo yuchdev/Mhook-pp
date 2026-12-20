@@ -31,8 +31,11 @@
 
 #include <Windows.h>
 #include <cstddef>
+#include <cstdint>
 
 #include <array>
+#include <optional>
+#include <span>
 #include <type_traits>
 
 namespace mhook::detail
@@ -251,5 +254,78 @@ CriticalSection& hookLock() noexcept;
  *          a candidate for a future hardening task.
  */
 [[nodiscard]] std::byte* skipJumps(std::byte* code) noexcept;
+
+/**
+ * @brief One x64 RIP-relative instruction recorded for later fixup (was MHOOKS_RIPINFO).
+ *
+ * A plain aggregate, so its public fields are snake_case (ruling D6).
+ */
+struct RipInfo
+{
+    /// Byte offset, from the start of the decoded code, of the instruction's
+    /// disp32: the instruction's own offset plus a hardcoded 3 (REX + opcode +
+    /// ModRM). The +3 is kept from the original (ruling D3); disasm-pp does not
+    /// expose the displacement's real byte position.
+    std::size_t offset = 0;
+    /// The instruction's displacement as disasm decoded it (full 64-bit value,
+    /// kept wide so the fixup's arithmetic stays bit-identical to the original).
+    std::int64_t displacement = 0;
+};
+
+/**
+ * @brief What disassembleAndSkip learned about the code it covered (was MHOOKS_PATCHDATA).
+ *
+ * A plain aggregate, so its public fields are snake_case (ruling D6). Only x64
+ * fills it; on x86 it stays in its default (all-zero) state.
+ */
+struct PatchData
+{
+    /// Largest (displacement + instruction offset) over recorded instructions, or 0.
+    /// Passed to TrampolineAlloc, which narrows its allocation window with it.
+    std::int64_t limit_up = 0;
+    /// Smallest (displacement + instruction offset) over recorded instructions, or 0.
+    std::int64_t limit_down = 0;
+    /// Number of valid entries in rips.
+    std::size_t rip_count = 0;
+    /// The recorded RIP-relative instructions, in code order.
+    std::array<RipInfo, cMaxRips> rips {};
+};
+
+/**
+ * @brief Decodes whole instructions from the start of @p code until at least
+ *        @p min_bytes are covered (was DisassembleAndSkip).
+ *
+ * Every decode goes through disasmpp::Decode, in the build's own mode (x86
+ * under _M_IX86, x64 under _M_X64), on code.subspan(covered); nothing past the
+ * end of @p code is ever read. Decoding stops early, without covering the
+ * stopping instruction, when:
+ *
+ * - an instruction does not decode (any disasmpp::DecodeError);
+ * - its category is Ret, Branch, ConditionalBranch, Call or ConditionalCall
+ *   (these cannot be relocated into a trampoline);
+ * - x64 only: it has an IP-relative operand that is not the supported form
+ *   (below), or it is a supported form but cMaxRips instructions are already
+ *   recorded.
+ *
+ * x64 supported form: a Mov or Lea with a 64-bit operand size, exactly two
+ * operands, and a `[rip+disp32]` operand (operand 0 or 1) whose register is
+ * RIP. Each one, before the capacity check, widens patch_data's limit_down /
+ * limit_up to cover (displacement + its offset in @p code); if there is room it
+ * is then recorded in patch_data.rips. On x86 no IP-relative logic runs.
+ *
+ * @param code Code to decode, starting at the hook target. Callers pass at most
+ *        cMaxCodeBytes bytes, clamped to the target's memory region.
+ * @param min_bytes Number of bytes that must be covered (MHOOK_JMPSIZE).
+ * @param patch_data Reset to its default state, then filled as described.
+ *        Its contents are meaningful only when a value is returned.
+ * @return The number of bytes covered (at least @p min_bytes, always on an
+ *         instruction boundary), or std::nullopt if decoding stopped first.
+ *         The original returned the covered count unconditionally and its
+ *         caller tested `>= MHOOK_JMPSIZE`; std::nullopt is exactly the
+ *         "fewer than min_bytes" case, so callers observe the same outcome.
+ */
+[[nodiscard]] std::optional<std::size_t> disassembleAndSkip(std::span<const std::byte> code,
+                                                            std::size_t min_bytes,
+                                                            PatchData& patch_data) noexcept;
 
 }  // namespace mhook::detail

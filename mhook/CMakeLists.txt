@@ -7,7 +7,8 @@ include_directories(include)
 add_library(${TARGET} ${SOURCES})
 
 target_include_directories(${TARGET} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(${TARGET} PUBLIC disasm)
+# All decoding goes through disasm-pp (milestone 0005, ruling D8); mhook uses no disasm header.
+target_link_libraries(${TARGET} PUBLIC disasm-pp)
 target_compile_features(${TARGET} PUBLIC cxx_std_20)
 
 # Warnings as errors (milestone 0002).
