@@ -55,8 +55,8 @@ absolute-from-repo-root Markdown link:
 
 MhookPlus is being rewritten end-to-end in C++20 across three root-level
 targets — `disasm`, `mhook`, `mhook-test-app` — plus a fourth, `disasm-pp`,
-added along the way. The nine milestones below execute that rewrite in
-dependency order:
+added along the way. The ten milestones below execute that rewrite, and
+then demonstrate it, in dependency order:
 
 1. **0001** restructures the repo first: `disasm-lib`/`mhook-lib`/`test-application`
    move to root-level `disasm/`, `mhook/`, `mhook-test-app/` targets with a
@@ -97,6 +97,13 @@ dependency order:
    for each of `disasm`, `disasm-pp`, `mhook`, `mhook-test-app`; C, C++, and
    Rust usage examples; and a refreshed top-level README/CLAUDE.md with zero
    stale references to the pre-rewrite layout.
+10. **0010** goes one step further than 0009's quick snippets: three new,
+    complete target applications — one built with MSVC/C, one with
+    MSVC/C++20, one with `cargo`/rustc — each hook the same well-known call
+    (`MessageBoxA`) from within their own process, proving the trampoline
+    logic generalizes across compiler toolchains, not just mhook's own
+    build. A fourth story packages the simplest of the three as the
+    project's lead-with, five-minute demo.
 
 ## Milestones
 
@@ -111,3 +118,4 @@ dependency order:
 | 0007 | mhook-test-app Modernization and End-to-End Test               | [plan.md](./0007-test-app-and-e2e/plan.md)                 | [status.md](./0007-test-app-and-e2e/status.md)                 |
 | 0008 | Continuous Integration Pipeline                                | [plan.md](./0008-ci-pipeline/plan.md)                       | [status.md](./0008-ci-pipeline/status.md)                      |
 | 0009 | Documentation: Architecture and Multi-Language Examples        | [plan.md](./0009-documentation-and-examples/plan.md)        | [status.md](./0009-documentation-and-examples/status.md)       |
+| 0010 | Cross-Language Worked Examples and a Flagship Demo             | [plan.md](./0010-cross-language-worked-examples/plan.md)    | [status.md](./0010-cross-language-worked-examples/status.md)   |
