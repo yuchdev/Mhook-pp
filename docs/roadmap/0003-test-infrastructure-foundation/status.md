@@ -5,7 +5,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
 | 01.0 | Wire GoogleTest/GoogleMock as a dependency | ✅ Complete | ✅ |
-| 02.0 | mhook test target scaffolding | ⬜ Not started | ⬜ |
+| 02.0 | mhook test target scaffolding | ✅ Complete | ✅ |
 | 03.0 | Win32 API mocking seam in `mhook` | ⬜ Not started | ⬜ |
 
 ## Notes & decisions
@@ -21,17 +21,35 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 ## Task details
 
-### Story 01.0 - Wire GoogleTest/GoogleMock as a dependency (⬜ Not started)
+### Story 01.0 - Wire GoogleTest/GoogleMock as a dependency (✅ 2026-12-20)
 
-**Delivered:** Not yet — see [README.md](01.0-wire-googletest-googlemock-as-a-dependency/README.md) for planned scope.
+**Delivered:**
+- Root `CMakeLists.txt`: `MHOOK_BUILD_TESTS` option (default `OFF`). Inside its guard: a CMake ≥ 3.18 check, `FetchContent_Declare(googletest)` pinned to commit `b514bdc898e2951020cbdca1304b75f5950d1f59` (`v1.15.2`), `gtest_force_shared_crt=ON`, `INSTALL_GTEST=OFF`, `FetchContent_MakeAvailable`, and `enable_testing()`. When `MHOOK_ENABLE_ASAN` is also on, the GoogleTest targets get `/fsanitize=address` in Debug. The `/RTC` stripping now runs before GoogleTest is configured.
+- `docs/dev/testing.md` (new): the FetchContent decision, the pin and how to upgrade it, the requirements, the link targets, and build/run commands.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:**
+- Configure with `-DMHOOK_BUILD_TESTS=ON` (x64, Win32): the fetch lands at `b514bdc`, and a root `CTestTestfile.cmake` is generated.
+- Default configure: no `_deps/`, and `mhook/tests` is not configured.
+- A scratch target (not committed) linking `GTest::gtest_main` + `GTest::gmock` built and passed one `MOCK_METHOD` test.
+- `/verify-task` PASS. `/pr-review`: feature LGTM, security PASS.
 
-### Story 02.0 - mhook test target scaffolding (⬜ Not started)
+**Reconciliation note:** the spec's `GIT_TAG v1.15.2` criterion is *superseded by* a commit-hash pin with a `# v1.15.2` comment, per the security review (MEDIUM, CWE-494: tags are mutable). The spec's CMake 3.14 floor is *superseded by* 3.18, because `DISCOVERY_MODE` needs it.
 
-**Delivered:** Not yet — see [README.md](02.0-mhook-test-target-scaffolding/README.md) for planned scope.
+### Story 02.0 - mhook test target scaffolding (✅ 2026-12-20)
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Delivered:**
+- `mhook/tests/CMakeLists.txt`: the `mhook_tests` executable, linking `mhook GTest::gtest_main GTest::gmock`, at `/W4 /WX`, with the same opt-in ASan Debug block as `mhook-test-app`, registered with `gtest_discover_tests(... DISCOVERY_MODE PRE_TEST)`.
+- `mhook/tests/smoke_test.cpp`: `TEST(Smoke, TrueIsTrue)`.
+- `mhook/CMakeLists.txt`: `add_subdirectory(tests)` guarded by `MHOOK_BUILD_TESTS`.
+- Docs: `docs/dev/testing.md` gains "Running the full test suite"; `docs/dev/sanitizers.md` covers the tests and GoogleTest under ASan.
+
+**Tests / gate:**
+- Clean x64 and Win32 builds with tests ON: zero warnings, and `ctest -C Debug` gives `100% tests passed, 0 tests failed out of 1`.
+- ASan + tests (x64 Debug): links and passes. Before the fix it failed with LNK2038 `annotate_string`/`annotate_vector`, so GoogleTest is now instrumented too.
+- `mhook-test-app` parity against the milestone 0001 baseline: identical on x64 and Win32, ignoring the HeapAlloc/NtClose lines that vary by design.
+- Task 02 (register ctest at root): no root change was needed. The single `enable_testing()` reaches `mhook/tests`.
+
+**Reconciliation note:** `DISCOVERY_MODE PRE_TEST` was added to the spec's plain `gtest_discover_tests(${TARGET})`, so that an ASan build does not need the ASan runtime DLL on `PATH` just to build.
 
 ### Story 03.0 - Win32 API mocking seam in `mhook` (⬜ Not started)
 

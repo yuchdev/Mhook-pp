@@ -20,3 +20,8 @@ endif ()
 if (MHOOK_ENABLE_ASAN AND MSVC)
   target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Debug>:/fsanitize=address>)
 endif ()
+
+# GoogleTest unit/mock tests (milestone 0003; docs/dev/testing.md).
+if (MHOOK_BUILD_TESTS)
+  add_subdirectory(tests)
+endif ()
