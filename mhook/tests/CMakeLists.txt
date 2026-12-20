@@ -26,3 +26,16 @@ include(GoogleTest)
 # building never needs to launch the binary (an ASan build would otherwise need
 # the ASan runtime DLL on PATH just to build).
 gtest_discover_tests(${TARGET} DISCOVERY_MODE PRE_TEST)
+
+add_executable(win32_api_teardown_test win32_api_teardown_test.cpp)
+target_link_libraries(win32_api_teardown_test PRIVATE mhook)
+if (MSVC)
+  target_compile_options(win32_api_teardown_test PRIVATE /W4 /WX)
+else ()
+  target_compile_options(win32_api_teardown_test PRIVATE -Wall -Wextra -Werror)
+endif ()
+if (MHOOK_ENABLE_ASAN AND MSVC)
+  target_compile_options(win32_api_teardown_test PRIVATE $<$<CONFIG:Debug>:/fsanitize=address>)
+  target_link_options(win32_api_teardown_test PRIVATE $<$<CONFIG:Debug>:/INCREMENTAL:NO>)
+endif ()
+add_test(NAME Win32Api.StaticTeardown COMMAND win32_api_teardown_test)

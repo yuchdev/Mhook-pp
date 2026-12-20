@@ -18,6 +18,8 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 // IN THE SOFTWARE.
 
+#include <new>
+
 #include <mhook/win32_api.h>
 
 namespace mhook
@@ -108,8 +110,11 @@ private:
 
 IWin32Api& defaultWin32Api()
 {
-    static Win32Api instance;
-    return instance;
+    // Hook owners may call this during static teardown, after first-use statics
+    // would otherwise have been destroyed.
+    alignas(Win32Api) static unsigned char storage[sizeof(Win32Api)];
+    static Win32Api* const instance = new (storage) Win32Api;
+    return *instance;
 }
 
 }  // namespace mhook
