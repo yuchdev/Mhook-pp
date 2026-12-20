@@ -143,6 +143,16 @@ public:
     using error_type = E;
     using unexpected_type = Unexpected<E>;
 
+    // Restrict assignment so std::variant cannot become valueless by exception.
+    constexpr Expected(const Expected&) = default;
+    constexpr Expected(Expected&&) = default;
+    constexpr Expected& operator=(const Expected&)
+        requires(std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_constructible_v<E>)
+    = default;
+    constexpr Expected& operator=(Expected&&)
+        requires(std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_constructible_v<E>)
+    = default;
+
     /// @brief Holds a value-initialised T.
     constexpr Expected() noexcept(std::is_nothrow_default_constructible_v<T>)
         requires std::is_default_constructible_v<T>
@@ -165,7 +175,8 @@ public:
     /// @brief Holds the error carried by @p unexpected (failure).
     template<class G>
         requires std::is_constructible_v<E, const G&>
-    constexpr Expected(const Unexpected<G>& unexpected) noexcept(std::is_nothrow_constructible_v<E, const G&>)
+    constexpr explicit(!std::is_convertible_v<const G&, E>)
+        Expected(const Unexpected<G>& unexpected) noexcept(std::is_nothrow_constructible_v<E, const G&>)
         : _storage(std::in_place_index<1>, unexpected.error())
     {
     }
@@ -173,7 +184,8 @@ public:
     /// @brief Holds the error carried by @p unexpected (failure).
     template<class G>
         requires std::is_constructible_v<E, G>
-    constexpr Expected(Unexpected<G>&& unexpected) noexcept(std::is_nothrow_constructible_v<E, G>)
+    constexpr explicit(!std::is_convertible_v<G, E>)
+        Expected(Unexpected<G>&& unexpected) noexcept(std::is_nothrow_constructible_v<E, G>)
         : _storage(std::in_place_index<1>, std::move(unexpected).error())
     {
     }
@@ -218,7 +230,9 @@ public:
     [[nodiscard]] constexpr T&& value() &&
         requires std::is_copy_constructible_v<E>
     {
-        throwIfError();
+        if (!has_value()) {
+            throw BadExpectedAccess<E>(std::move(*this).error());
+        }
         return std::move(**this);
     }
 
@@ -231,12 +245,14 @@ public:
 
     /// @brief The held value, or @p fallback converted to T if an error is held.
     template<class U>
+        requires(std::is_copy_constructible_v<T> && std::is_convertible_v<U, T>)
     [[nodiscard]] constexpr T value_or(U&& fallback) const&
     {
         return has_value() ? **this : static_cast<T>(std::forward<U>(fallback));
     }
     /// @brief The held value moved out, or @p fallback converted to T if an error is held.
     template<class U>
+        requires(std::is_move_constructible_v<T> && std::is_convertible_v<U, T>)
     [[nodiscard]] constexpr T value_or(U&& fallback) &&
     {
         return has_value() ? std::move(**this) : static_cast<T>(std::forward<U>(fallback));

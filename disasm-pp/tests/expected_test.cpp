@@ -1,4 +1,5 @@
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -20,6 +21,39 @@ enum class Error
 {
     Bad,
     Worse,
+};
+
+struct ThrowOnCopy
+{
+    int value;
+
+    explicit ThrowOnCopy(int v)
+        : value(v)
+    {
+    }
+    ThrowOnCopy(const ThrowOnCopy&) { throw std::runtime_error("copy"); }
+    ThrowOnCopy(ThrowOnCopy&&) noexcept = default;
+    ThrowOnCopy& operator=(const ThrowOnCopy&) = default;
+    ThrowOnCopy& operator=(ThrowOnCopy&&) = default;
+};
+
+struct ThrowingMove
+{
+    ThrowingMove() = default;
+    ThrowingMove(const ThrowingMove&) = default;
+    ThrowingMove(ThrowingMove&&) noexcept(false) {}
+    ThrowingMove& operator=(const ThrowingMove&) = default;
+    ThrowingMove& operator=(ThrowingMove&&) = default;
+};
+
+struct ExplicitFromInt
+{
+    explicit ExplicitFromInt(int) {}
+};
+
+template<class Result, class Fallback>
+concept HasValueOr = requires(Result&& result, Fallback&& fallback) {
+    std::forward<Result>(result).value_or(std::forward<Fallback>(fallback));
 };
 
 TEST(Expected, HoldsValueFromImplicitConversion)
@@ -57,6 +91,51 @@ TEST(Expected, ValueThrowsBadExpectedAccessCarryingTheError)
         EXPECT_EQ(e.error(), Error::Bad);
         EXPECT_NE(std::string(e.what()).find("Expected"), std::string::npos);
     }
+}
+
+TEST(Expected, RvalueValueMovesTheErrorIntoBadExpectedAccess)
+{
+    Expected<int, ThrowOnCopy> result = Unexpected(ThrowOnCopy(42));
+    try {
+        (void)std::move(result).value();
+        FAIL() << "value() on an error must throw";
+    }
+    catch (const BadExpectedAccess<ThrowOnCopy>& e) {
+        EXPECT_EQ(e.error().value, 42);
+    }
+}
+
+TEST(Expected, AssignmentPreservesTheOldAlternativeWhenCopyThrows)
+{
+    Expected<ThrowOnCopy, ThrowOnCopy> value = ThrowOnCopy(1);
+    Expected<ThrowOnCopy, ThrowOnCopy> error = Unexpected(ThrowOnCopy(2));
+    EXPECT_THROW(value = error, std::runtime_error);
+    ASSERT_TRUE(value.has_value());
+    EXPECT_EQ(value->value, 1);
+    EXPECT_THROW(error = value, std::runtime_error);
+    ASSERT_FALSE(error.has_value());
+    EXPECT_EQ(error.error().value, 2);
+
+    static_assert(!std::is_copy_assignable_v<Expected<ThrowingMove, int>>);
+    static_assert(!std::is_move_assignable_v<Expected<ThrowingMove, int>>);
+    static_assert(!std::is_copy_assignable_v<Expected<int, ThrowingMove>>);
+    static_assert(!std::is_move_assignable_v<Expected<int, ThrowingMove>>);
+}
+
+TEST(Expected, ConversionsMatchStdExpectedConstraints)
+{
+    static_assert(std::is_constructible_v<Expected<int, ExplicitFromInt>, const Unexpected<int>&>);
+    static_assert(std::is_constructible_v<Expected<int, ExplicitFromInt>, Unexpected<int>&&>);
+    static_assert(!std::is_convertible_v<const Unexpected<int>&, Expected<int, ExplicitFromInt>>);
+    static_assert(!std::is_convertible_v<Unexpected<int>&&, Expected<int, ExplicitFromInt>>);
+    static_assert(std::is_convertible_v<const Unexpected<int>&, Expected<int, long>>);
+    static_assert(std::is_convertible_v<Unexpected<int>&&, Expected<int, long>>);
+    static_assert(!HasValueOr<const Expected<ExplicitFromInt, Error>&, int>);
+    static_assert(!HasValueOr<Expected<ExplicitFromInt, Error>, int>);
+    static_assert(HasValueOr<const Expected<int, Error>&, short>);
+    static_assert(!HasValueOr<const Expected<std::unique_ptr<int>, Error>&, std::nullptr_t>);
+    static_assert(HasValueOr<Expected<std::unique_ptr<int>, Error>, std::nullptr_t>);
+    SUCCEED();
 }
 
 TEST(Expected, ValueOrFallsBackOnlyOnError)

@@ -43,9 +43,11 @@ cd "$(git rev-parse --show-toplevel)"
 product_dirs=(mhook mhook-test-app disasm-pp)
 
 # --- Exclusions (the only place they live in this script) -------------------
-# disasm/: vendored and frozen in its entirety; never analysed.
+# disasm/ is vendored; test targets are not enabled in the compile database.
 excludes=(
     ':(exclude)disasm/**'
+    ':(exclude)mhook/tests/**'
+    ':(exclude)disasm-pp/tests/**'
 )
 
 build_dir=build-tidy
