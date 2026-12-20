@@ -1,7 +1,7 @@
 # 02 - Add GTest/GMock to the build
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 
@@ -28,9 +28,9 @@ N/A - this task only adds an `enable_testing()` call and a documentation note; n
 
 ## Constraints
 
-- `enable_testing()` must be called before any `add_subdirectory` that will itself call `add_test`/`gtest_discover_tests` (story 02.0's `disasm/tests` and `mhook/tests`) — reason: CMake requires `enable_testing()` to be in scope at or above the directory where tests are registered for `ctest` to see them.
+- `enable_testing()` must be called before any `add_subdirectory` that will itself call `add_test`/`gtest_discover_tests` (story 02.0's `mhook/tests`) — reason: CMake requires `enable_testing()` to be in scope at or above the directory where tests are registered for `ctest` to see them.
 - `enable_testing()` is placed inside the `if (MHOOK_BUILD_TESTS)` guard, not unconditionally at root scope — reason: if tests are not being built, there is nothing to register, and keeping the guard consistent avoids a stray no-op `ctest` target when `MHOOK_BUILD_TESTS=OFF`.
-- Do not yet add `disasm/tests/CMakeLists.txt` or `mhook/tests/CMakeLists.txt` in this task — those are story 02.0's tasks; this task's scope is strictly "make the root build ready to host them."
+- Do not yet add `mhook/tests/CMakeLists.txt` in this task — those are story 02.0's tasks; this task's scope is strictly "make the root build ready to host them."
 
 ## Tests
 

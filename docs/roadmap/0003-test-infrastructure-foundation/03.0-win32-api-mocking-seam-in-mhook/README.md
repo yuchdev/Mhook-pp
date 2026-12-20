@@ -1,7 +1,7 @@
 # Story 03.0 - Win32 API mocking seam in `mhook`
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 01.0 (needs `GTest::gmock` already link-able for the demonstrative mock test; can start as soon as 01.0 lands, in parallel with story 02.0 — see the milestone's dependency graph)
 
 ## Scope
@@ -12,10 +12,10 @@ This story defines an `IWin32Api` abstraction covering the specific OS calls `mh
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Define IWin32Api abstraction](01-define-iwin32-api-abstraction.md) | ⬜ Not started | 02 |
-| 02 | [Inject seam into suspend/resume and alloc paths](02-inject-seam-into-suspend-resume-and-alloc-paths.md) | ⬜ Not started | 03 |
-| 03 | [Provide fake implementation for tests](03-provide-fake-implementation-for-tests.md) | ⬜ Not started | 04 |
-| 04 | [Tests](04-tests.md) | ⬜ Not started | - |
+| 01 | [Define IWin32Api abstraction](01-define-iwin32-api-abstraction.md) | ✅ Complete | 02 |
+| 02 | [Inject seam into suspend/resume and alloc paths](02-inject-seam-into-suspend-resume-and-alloc-paths.md) | ✅ Complete | 03 |
+| 03 | [Provide fake implementation for tests](03-provide-fake-implementation-for-tests.md) | ✅ Complete | 04 |
+| 04 | [Tests](04-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

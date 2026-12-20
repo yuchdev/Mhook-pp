@@ -1,7 +1,7 @@
 # 01 - Define IWin32Api abstraction
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

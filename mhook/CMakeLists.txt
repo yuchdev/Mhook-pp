@@ -20,3 +20,13 @@ endif ()
 if (MHOOK_ENABLE_ASAN AND MSVC)
   target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Debug>:/fsanitize=address>)
 endif ()
+
+# GoogleTest unit/mock tests (milestone 0003; docs/dev/testing.md).
+if (MHOOK_BUILD_TESTS)
+  # Compiles the test-only entry points at the end of src/mhook.cpp
+  # (mhook::test::Call*ForTest, declared in tests/mhook_test_hooks.h).
+  target_compile_definitions(${TARGET} PRIVATE MHOOK_BUILD_TESTS)
+  message(STATUS "mhook: MHOOK_BUILD_TESTS is ON - this mhook library contains "
+    "test-only entry points (mhook::test::Call*ForTest); do not ship it")
+  add_subdirectory(tests)
+endif ()

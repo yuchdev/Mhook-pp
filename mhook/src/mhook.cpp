@@ -34,6 +34,7 @@
 #pragma warning(pop)
 #endif
 #include <mhook/mhook.h>
+#include <mhook/win32_api.h>
 
 //=========================================================================
 #ifndef cntof
@@ -155,16 +156,11 @@ static DWORD g_nThreadHandles = 0;
 #define MHOOK_MINALLOCSIZE 4096
 
 //=========================================================================
-// Toolhelp defintions so the functions can be dynamically bound to
-typedef HANDLE (WINAPI * _CreateToolhelp32Snapshot)(DWORD dwFlags, DWORD th32ProcessID);
-typedef BOOL (WINAPI * _Thread32First)(HANDLE hSnapshot, LPTHREADENTRY32 lpte);
-typedef BOOL (WINAPI * _Thread32Next)(HANDLE hSnapshot,	LPTHREADENTRY32 lpte);
-
-//=========================================================================
-// Bring in the toolhelp functions from kernel32
-_CreateToolhelp32Snapshot fnCreateToolhelp32Snapshot = (_CreateToolhelp32Snapshot) GetProcAddress(GetModuleHandle("kernel32"), "CreateToolhelp32Snapshot");
-_Thread32First fnThread32First = (_Thread32First) GetProcAddress(GetModuleHandle("kernel32"), "Thread32First");
-_Thread32Next fnThread32Next = (_Thread32Next) GetProcAddress(GetModuleHandle("kernel32"), "Thread32Next");
+// Thread-suspension and memory-protection Win32 calls go through an
+// mhook::IWin32Api (mhook/win32_api.h) so unit tests can substitute a fake.
+// The Toolhelp functions (CreateToolhelp32Snapshot, Thread32First,
+// Thread32Next) are still bound dynamically from kernel32, now inside the
+// default implementation, mhook::defaultWin32Api() (src/win32_api.cpp).
 
 //=========================================================================
 // Internal function:
@@ -324,7 +320,7 @@ static size_t RoundDown(size_t addr, size_t rndDown)
 // Will attempt allocate a block of memory within the specified range, as 
 // near as possible to the specified function.
 //=========================================================================
-static MHOOKS_TRAMPOLINE* BlockAlloc(PBYTE pSystemFunction, PBYTE pbLower, PBYTE pbUpper) {
+static MHOOKS_TRAMPOLINE* BlockAlloc(mhook::IWin32Api& api, PBYTE pSystemFunction, PBYTE pbLower, PBYTE pbUpper) {
 	
 	SYSTEM_INFO sSysInfo =  {};
 	::GetSystemInfo(&sSysInfo);
@@ -339,12 +335,12 @@ static MHOOKS_TRAMPOLINE* BlockAlloc(PBYTE pSystemFunction, PBYTE pbLower, PBYTE
 		// determine current state
 		MEMORY_BASIC_INFORMATION mbi;
 		ODPRINTF((L"mhooks: BlockAlloc: Looking at address %p", pbAlloc));
-		if (!VirtualQuery(pbAlloc, &mbi, sizeof(mbi)))
+		if (!api.virtualQuery(pbAlloc, &mbi, sizeof(mbi)))
 			break;
 		// free & large enough?
 		if (mbi.State == MEM_FREE && mbi.RegionSize >= (unsigned)cAllocSize) {
 			// and then try to allocate it
-			pRetVal = (MHOOKS_TRAMPOLINE*) VirtualAlloc(pbAlloc, cAllocSize, MEM_COMMIT|MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+			pRetVal = (MHOOKS_TRAMPOLINE*) api.virtualAlloc(pbAlloc, cAllocSize, MEM_COMMIT|MEM_RESERVE, PAGE_EXECUTE_READWRITE);
 			if (pRetVal) {
 				size_t trampolineCount = cAllocSize / sizeof(MHOOKS_TRAMPOLINE);
 				ODPRINTF((L"mhooks: BlockAlloc: Allocated block at %p as %d trampolines", pRetVal, trampolineCount));
@@ -404,7 +400,7 @@ static MHOOKS_TRAMPOLINE* FindTrampolineInRange(PBYTE pLower, PBYTE pUpper) {
 // Will try to allocate the trampoline structure within 2 gigabytes of
 // the target function. 
 //=========================================================================
-static MHOOKS_TRAMPOLINE* TrampolineAlloc(PBYTE pSystemFunction, S64 nLimitUp, S64 nLimitDown) {
+static MHOOKS_TRAMPOLINE* TrampolineAlloc(mhook::IWin32Api& api, PBYTE pSystemFunction, S64 nLimitUp, S64 nLimitDown) {
 
 	MHOOKS_TRAMPOLINE* pTrampoline = NULL;
 
@@ -433,7 +429,7 @@ static MHOOKS_TRAMPOLINE* TrampolineAlloc(PBYTE pSystemFunction, S64 nLimitUp, S
 	if (!pTrampoline) {
 		// if it we can't find it, then we need to allocate a new block and 
 		// try again. Just fail if that doesn't work 
-		g_pFreeList = BlockAlloc(pSystemFunction, pLower, pUpper);
+		g_pFreeList = BlockAlloc(api, pSystemFunction, pLower, pUpper);
 		pTrampoline = FindTrampolineInRange(pLower, pUpper);
 	}
 
@@ -490,18 +486,18 @@ static VOID TrampolineFree(MHOOKS_TRAMPOLINE* pTrampoline, BOOL bNeverUsed) {
 // Suspend a given thread and try to make sure that its instruction
 // pointer is not in the given range.
 //=========================================================================
-static HANDLE SuspendOneThread(DWORD dwThreadId, PBYTE pbCode, DWORD cbBytes) {
+static HANDLE SuspendOneThread(mhook::IWin32Api& api, DWORD dwThreadId, PBYTE pbCode, DWORD cbBytes) {
 	// open the thread
-	HANDLE hThread = OpenThread(THREAD_ALL_ACCESS, FALSE, dwThreadId);
+	HANDLE hThread = api.openThread(THREAD_ALL_ACCESS, FALSE, dwThreadId);
 	if (GOOD_HANDLE(hThread)) {
 		// attempt suspension
-		DWORD dwSuspendCount = SuspendThread(hThread);
+		DWORD dwSuspendCount = api.suspendThread(hThread);
 		if (dwSuspendCount != -1) {
 			// see where the IP is
 			CONTEXT ctx;
 			ctx.ContextFlags = CONTEXT_CONTROL;
 			int nTries = 0;
-			while (GetThreadContext(hThread, &ctx)) {
+			while (api.getThreadContext(hThread, &ctx)) {
 #ifdef _M_IX86
 				PBYTE pIp = (PBYTE)(DWORD_PTR)ctx.Eip;
 #elif defined _M_X64
@@ -511,16 +507,16 @@ static HANDLE SuspendOneThread(DWORD dwThreadId, PBYTE pbCode, DWORD cbBytes) {
 					if (nTries < 3) {
 						// oops - we should try to get the instruction pointer out of here. 
 						ODPRINTF((L"mhooks: SuspendOneThread: suspended thread %d - IP is at %p - IS COLLIDING WITH CODE", dwThreadId, pIp));
-						ResumeThread(hThread);
+						api.resumeThread(hThread);
 						Sleep(100);
-						SuspendThread(hThread);
+						api.suspendThread(hThread);
 						nTries++;
 					} else {
 						// we gave it all we could. (this will probably never 
 						// happen - unless the thread has already been suspended 
 						// to begin with)
 						ODPRINTF((L"mhooks: SuspendOneThread: suspended thread %d - IP is at %p - IS COLLIDING WITH CODE - CAN'T FIX", dwThreadId, pIp));
-						ResumeThread(hThread);
+						api.resumeThread(hThread);
 						CloseHandle(hThread);
 						hThread = NULL;
 						break;
@@ -545,14 +541,14 @@ static HANDLE SuspendOneThread(DWORD dwThreadId, PBYTE pbCode, DWORD cbBytes) {
 //
 // Resumes all previously suspended threads in the current process.
 //=========================================================================
-static VOID ResumeOtherThreads() {
+static VOID ResumeOtherThreads(mhook::IWin32Api& api) {
 	// make sure things go as fast as possible
 	INT nOriginalPriority = GetThreadPriority(GetCurrentThread());
 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 	// go through our list
 	for (DWORD i=0; i<g_nThreadHandles; i++) {
 		// and resume & close thread handles
-		ResumeThread(g_hThreadHandles[i]);
+		api.resumeThread(g_hThreadHandles[i]);
 		CloseHandle(g_hThreadHandles[i]);
 	}
 	// clean up
@@ -568,19 +564,19 @@ static VOID ResumeOtherThreads() {
 // Suspend all threads in this process while trying to make sure that their 
 // instruction pointer is not in the given range.
 //=========================================================================
-static BOOL SuspendOtherThreads(PBYTE pbCode, DWORD cbBytes) {
+static BOOL SuspendOtherThreads(mhook::IWin32Api& api, PBYTE pbCode, DWORD cbBytes) {
 	BOOL bRet = FALSE;
 	// make sure we're the most important thread in the process
 	INT nOriginalPriority = GetThreadPriority(GetCurrentThread());
 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 	// get a view of the threads in the system
-	HANDLE hSnap = fnCreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, GetCurrentProcessId());
+	HANDLE hSnap = api.createToolhelp32Snapshot(TH32CS_SNAPTHREAD, GetCurrentProcessId());
 	if (GOOD_HANDLE(hSnap)) {
 		THREADENTRY32 te;
 		te.dwSize = sizeof(te);
 		// count threads in this process (except for ourselves)
 		DWORD nThreadsInProcess = 0;
-		if (fnThread32First(hSnap, &te)) {
+		if (api.thread32First(hSnap, &te)) {
 			do {
 				if (te.th32OwnerProcessID == GetCurrentProcessId()) {
 					if (te.th32ThreadID != GetCurrentThreadId()) {
@@ -588,7 +584,7 @@ static BOOL SuspendOtherThreads(PBYTE pbCode, DWORD cbBytes) {
 					}
 				}
 				te.dwSize = sizeof(te);
-			} while(fnThread32Next(hSnap, &te));
+			} while(api.thread32Next(hSnap, &te));
 		}
 		ODPRINTF((L"mhooks: SuspendOtherThreads: counted %d other threads", nThreadsInProcess));
 		if (nThreadsInProcess) {
@@ -600,12 +596,12 @@ static BOOL SuspendOtherThreads(PBYTE pbCode, DWORD cbBytes) {
 				BOOL bFailed = FALSE;
 				te.dwSize = sizeof(te);
 				// go through every thread
-				if (fnThread32First(hSnap, &te)) {
+				if (api.thread32First(hSnap, &te)) {
 					do {
 						if (te.th32OwnerProcessID == GetCurrentProcessId()) {
 							if (te.th32ThreadID != GetCurrentThreadId()) {
 								// attempt to suspend it
-								g_hThreadHandles[nCurrentThread] = SuspendOneThread(te.th32ThreadID, pbCode, cbBytes);
+								g_hThreadHandles[nCurrentThread] = SuspendOneThread(api, te.th32ThreadID, pbCode, cbBytes);
 								if (GOOD_HANDLE(g_hThreadHandles[nCurrentThread])) {
 									ODPRINTF((L"mhooks: SuspendOtherThreads: successfully suspended %d", te.th32ThreadID));
 									nCurrentThread++;
@@ -622,7 +618,7 @@ static BOOL SuspendOtherThreads(PBYTE pbCode, DWORD cbBytes) {
 							}
 						}
 						te.dwSize = sizeof(te);
-					} while(fnThread32Next(hSnap, &te) && !bFailed);
+					} while(api.thread32Next(hSnap, &te) && !bFailed);
 				}
 				g_nThreadHandles = nCurrentThread;
 				bRet = !bFailed;
@@ -639,7 +635,7 @@ static BOOL SuspendOtherThreads(PBYTE pbCode, DWORD cbBytes) {
 	SetThreadPriority(GetCurrentThread(), nOriginalPriority);
 	if (!bRet) {
 		ODPRINTF((L"mhooks: SuspendOtherThreads: Had a problem (or not running multithreaded), resuming all threads."));
-		ResumeOtherThreads();
+		ResumeOtherThreads(api);
 	}
 	return bRet;
 }
@@ -787,6 +783,8 @@ static DWORD DisassembleAndSkip(PVOID pFunction, DWORD dwMinLen, MHOOKS_PATCHDAT
 BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction) {
 	MHOOKS_TRAMPOLINE* pTrampoline = NULL;
 	PVOID pSystemFunction = *ppSystemFunction;
+	// real Win32 calls by default; the seam is documented in mhook/win32_api.h
+	mhook::IWin32Api& api = mhook::defaultWin32Api();
 	// ensure thread-safety
 	EnterCritSec();
 	ODPRINTF((L"mhooks: Mhook_SetHook: Started on the job: %p / %p", pSystemFunction, pHookFunction));
@@ -801,19 +799,19 @@ BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction) {
 		ODPRINTF((L"mhooks: Mhook_SetHook: disassembly signals %d bytes", dwInstructionLength));
 		// suspend every other thread in this process, and make sure their IP 
 		// is not in the code we're about to overwrite.
-		SuspendOtherThreads((PBYTE)pSystemFunction, dwInstructionLength);
+		SuspendOtherThreads(api, (PBYTE)pSystemFunction, dwInstructionLength);
 		// allocate a trampoline structure (TODO: it is pretty wasteful to get
 		// VirtualAlloc to grab chunks of memory smaller than 100 bytes)
-		pTrampoline = TrampolineAlloc((PBYTE)pSystemFunction, patchdata.nLimitUp, patchdata.nLimitDown);
+		pTrampoline = TrampolineAlloc(api, (PBYTE)pSystemFunction, patchdata.nLimitUp, patchdata.nLimitDown);
 		if (pTrampoline) {
 			ODPRINTF((L"mhooks: Mhook_SetHook: allocated structure at %p", pTrampoline));
 			DWORD dwOldProtectSystemFunction = 0;
 			DWORD dwOldProtectTrampolineFunction = 0;
 			// set the system function to PAGE_EXECUTE_READWRITE
-			if (VirtualProtect(pSystemFunction, dwInstructionLength, PAGE_EXECUTE_READWRITE, &dwOldProtectSystemFunction)) {
+			if (api.virtualProtect(pSystemFunction, dwInstructionLength, PAGE_EXECUTE_READWRITE, &dwOldProtectSystemFunction)) {
 				ODPRINTF((L"mhooks: Mhook_SetHook: readwrite set on system function"));
 				// mark our trampoline buffer to PAGE_EXECUTE_READWRITE
-				if (VirtualProtect(pTrampoline, sizeof(MHOOKS_TRAMPOLINE), PAGE_EXECUTE_READWRITE, &dwOldProtectTrampolineFunction)) {
+				if (api.virtualProtect(pTrampoline, sizeof(MHOOKS_TRAMPOLINE), PAGE_EXECUTE_READWRITE, &dwOldProtectTrampolineFunction)) {
 					ODPRINTF((L"mhooks: Mhook_SetHook: readwrite set on trampoline structure"));
 
 					// create our trampoline function
@@ -865,13 +863,13 @@ BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction) {
 
 					// flush instruction cache and restore original protection
 					FlushInstructionCache(GetCurrentProcess(), pTrampoline->codeTrampoline, dwInstructionLength);
-					VirtualProtect(pTrampoline, sizeof(MHOOKS_TRAMPOLINE), dwOldProtectTrampolineFunction, &dwOldProtectTrampolineFunction);
+					api.virtualProtect(pTrampoline, sizeof(MHOOKS_TRAMPOLINE), dwOldProtectTrampolineFunction, &dwOldProtectTrampolineFunction);
 				} else {
 					ODPRINTF((L"mhooks: Mhook_SetHook: failed VirtualProtect 2: %d", gle()));
 				}
 				// flush instruction cache and restore original protection
 				FlushInstructionCache(GetCurrentProcess(), pSystemFunction, dwInstructionLength);
-				VirtualProtect(pSystemFunction, dwInstructionLength, dwOldProtectSystemFunction, &dwOldProtectSystemFunction);
+				api.virtualProtect(pSystemFunction, dwInstructionLength, dwOldProtectSystemFunction, &dwOldProtectSystemFunction);
 			} else {
 				ODPRINTF((L"mhooks: Mhook_SetHook: failed VirtualProtect 1: %d", gle()));
 			}
@@ -887,7 +885,7 @@ BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction) {
 			}
 		}
 		// resume everybody else
-		ResumeOtherThreads();
+		ResumeOtherThreads(api);
 	} else {
 		ODPRINTF((L"mhooks: disassembly signals %d bytes (unacceptable)", dwInstructionLength));
 	}
@@ -899,17 +897,19 @@ BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction) {
 BOOL Mhook_Unhook(PVOID *ppHookedFunction) {
 	ODPRINTF((L"mhooks: Mhook_Unhook: %p", *ppHookedFunction));
 	BOOL bRet = FALSE;
+	// real Win32 calls by default; the seam is documented in mhook/win32_api.h
+	mhook::IWin32Api& api = mhook::defaultWin32Api();
     PVOID pHookedFunction = *ppHookedFunction;
 	EnterCritSec();
 	// get the trampoline structure that corresponds to our function
 	MHOOKS_TRAMPOLINE* pTrampoline = TrampolineGet((PBYTE)pHookedFunction);
 	if (pTrampoline) {
 		// make sure nobody's executing code where we're about to overwrite a few bytes
-		SuspendOtherThreads(pTrampoline->pSystemFunction, pTrampoline->cbOverwrittenCode);
+		SuspendOtherThreads(api, pTrampoline->pSystemFunction, pTrampoline->cbOverwrittenCode);
 		ODPRINTF((L"mhooks: Mhook_Unhook: found struct at %p", pTrampoline));
 		DWORD dwOldProtectSystemFunction = 0;
 		// make memory writable
-		if (VirtualProtect(pTrampoline->pSystemFunction, pTrampoline->cbOverwrittenCode, PAGE_EXECUTE_READWRITE, &dwOldProtectSystemFunction)) {
+		if (api.virtualProtect(pTrampoline->pSystemFunction, pTrampoline->cbOverwrittenCode, PAGE_EXECUTE_READWRITE, &dwOldProtectSystemFunction)) {
 			ODPRINTF((L"mhooks: Mhook_Unhook: readwrite set on system function"));
 			PBYTE pbCode = (PBYTE)pTrampoline->pSystemFunction;
 			for (DWORD i = 0; i<pTrampoline->cbOverwrittenCode; i++) {
@@ -917,7 +917,7 @@ BOOL Mhook_Unhook(PVOID *ppHookedFunction) {
 			}
 			// flush instruction cache and make memory unwritable
 			FlushInstructionCache(GetCurrentProcess(), pTrampoline->pSystemFunction, pTrampoline->cbOverwrittenCode);
-			VirtualProtect(pTrampoline->pSystemFunction, pTrampoline->cbOverwrittenCode, dwOldProtectSystemFunction, &dwOldProtectSystemFunction);
+			api.virtualProtect(pTrampoline->pSystemFunction, pTrampoline->cbOverwrittenCode, dwOldProtectSystemFunction, &dwOldProtectSystemFunction);
 			// return the original function pointer
 			*ppHookedFunction = pTrampoline->pSystemFunction;
 			bRet = TRUE;
@@ -929,10 +929,28 @@ BOOL Mhook_Unhook(PVOID *ppHookedFunction) {
 			ODPRINTF((L"mhooks: Mhook_Unhook: failed VirtualProtect 1: %d", gle()));
 		}
 		// make the other guys runnable
-		ResumeOtherThreads();
+		ResumeOtherThreads(api);
 	}
 	LeaveCritSec();
 	return bRet;
 }
 
 //=========================================================================
+// Test-only entry points into the file-local suspension functions, so
+// mhook_tests can drive them through a fake mhook::IWin32Api. Compiled only
+// when the mhook target is built with MHOOK_BUILD_TESTS (see
+// mhook/CMakeLists.txt); declared in mhook/tests/mhook_test_hooks.h. The
+// functions themselves keep their static linkage.
+#ifdef MHOOK_BUILD_TESTS
+namespace mhook::test {
+
+BOOL CallSuspendOtherThreadsForTest(mhook::IWin32Api& api, PBYTE pbCode, DWORD cbBytes) {
+	return SuspendOtherThreads(api, pbCode, cbBytes);
+}
+
+VOID CallResumeOtherThreadsForTest(mhook::IWin32Api& api) {
+	ResumeOtherThreads(api);
+}
+
+} // namespace mhook::test
+#endif // MHOOK_BUILD_TESTS

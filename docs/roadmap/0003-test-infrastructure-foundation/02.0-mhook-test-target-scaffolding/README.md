@@ -1,7 +1,7 @@
 # Story 02.0 - mhook test target scaffolding
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 01.0 (needs `GTest::gtest_main`/`GTest::gmock` already link-able and `enable_testing()` already called at root scope)
 
 ## Scope
@@ -14,9 +14,9 @@ This story adds `mhook/tests/CMakeLists.txt`, building an `mhook_tests` executab
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Create mhook tests target](01-create-mhook-tests-target.md) | ⬜ Not started | 02 |
-| 02 | [Register ctest at root](02-register-ctest-at-root.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Create mhook tests target](01-create-mhook-tests-target.md) | ✅ Complete | 02 |
+| 02 | [Register ctest at root](02-register-ctest-at-root.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

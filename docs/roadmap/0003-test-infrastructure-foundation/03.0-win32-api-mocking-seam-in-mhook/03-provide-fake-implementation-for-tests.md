@@ -1,7 +1,7 @@
 # 03 - Provide fake implementation for tests
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

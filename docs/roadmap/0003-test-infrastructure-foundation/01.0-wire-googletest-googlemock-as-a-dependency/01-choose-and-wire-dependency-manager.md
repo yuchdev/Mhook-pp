@@ -1,7 +1,7 @@
 # 01 - Choose and wire dependency manager
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

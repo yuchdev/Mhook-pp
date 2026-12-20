@@ -17,8 +17,9 @@ cmake --build build --config Debug
 ```
 
 - `disasm/` → static library target `disasm` (globs `src/*.c`; headers in `include/disasm/`, included as `<disasm/disasm.h>`).
-- `mhook/` → static library target `mhook` (globs `src/mhook.cpp`; public header `include/mhook/mhook.h`, included as `<mhook/mhook.h>`); links `disasm` PUBLIC.
-- `mhook-test-app/` → executable `mhook-test-app` (`mhook-test-app.exe`; source `src/mhook-test-application.cpp`; hooks `NtOpenProcess` and several Winsock calls and exercises them); it is the only test, with no test framework or lint config. Run it manually.
+- `mhook/` → static library target `mhook` (globs `src/*.cpp`: `mhook.cpp` and `win32_api.cpp`; public header `include/mhook/mhook.h`, included as `<mhook/mhook.h>`, plus the internal seam header `include/mhook/win32_api.h`); links `disasm` PUBLIC.
+- `mhook-test-app/` → executable `mhook-test-app` (`mhook-test-app.exe`; source `src/mhook-test-application.cpp`; hooks `NtOpenProcess` and several Winsock calls and exercises them); a demo with no assertions. Run it manually and compare its console output.
+- `mhook/tests/` → GoogleTest executable `mhook_tests`, built only with `-DMHOOK_BUILD_TESTS=ON` (GoogleTest is fetched via `FetchContent`, pinned). Run with `ctest --test-dir build -C Debug --output-on-failure`. See `docs/dev/testing.md`.
 - Sources are picked up with `file(GLOB ...)`, so re-run CMake after adding or removing files.
 - `_DEBUG` builds enable `ODPRINTF` (OutputDebugString tracing) in `mhook.cpp`.
 
@@ -26,9 +27,10 @@ cmake --build build --config Debug
 
 The public API is two functions in `mhook/include/mhook/mhook.h`: `Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` and `Mhook_Unhook(PVOID *ppHookedFunction)`. Callers pass a pointer to their function pointer; on success it is rewritten to point at the trampoline, which calls the original code.
 
-`mhook/src/mhook.cpp` is the whole library (single file):
+`mhook/src/mhook.cpp` is the whole engine; `mhook/src/win32_api.cpp` holds only the default `IWin32Api` implementation:
 - **Trampoline struct (`MHOOKS_TRAMPOLINE`)** holds the jump-to-hook code, the relocated copy of the overwritten original bytes plus a jump back, and an untouched copy of the original bytes (used by unhook). Trampolines are carved from 4 KB blocks allocated near the target (`BlockAlloc`, `TrampolineAlloc`) so that 5-byte relative jumps (`MHOOK_JMPSIZE`) can reach on x64; unused ones live on a free list (`g_pFreeList`), in-use ones on `g_pHooks`. All global state is guarded by a critical section.
 - **Hook placement** (`Mhook_SetHook`): `SkipJumps` follows existing jump stubs to the real function body, `DisassembleAndSkip` uses the bundled disassembler to find whole-instruction boundaries covering at least 5 bytes, and `FixupIPRelativeAddressing` patches RIP-relative operands (x64) in the relocated copy. Limits: `MHOOKS_MAX_CODE_BYTES` (32) and `MHOOKS_MAX_RIPS` (4).
+- **Win32 seam**: thread-suspension and memory-protection calls (Toolhelp, `OpenThread`, `Suspend/ResumeThread`, `GetThreadContext`, `Virtual*`) go through `mhook::IWin32Api` (`win32_api.h`). The public functions pass `mhook::defaultWin32Api()` down; tests pass `FakeWin32Api`. Other Win32 calls stay direct.
 - **Thread safety**: `SuspendOtherThreads` enumerates threads via Toolhelp (dynamically bound from kernel32) and suspends them, checking whether any instruction pointer lies in the bytes being patched (if so, it resumes, sleeps 100 ms and retries up to 3 times, then gives up on that thread), before writing; `ResumeOtherThreads` undoes this. Suspension failures are ignored. Unhooked trampolines are intentionally leaked (never reused) because a thread may still return into them.
 
 See `README.md` (purpose, usage) and `ARCHITECTURE.md` (detailed design) for more.

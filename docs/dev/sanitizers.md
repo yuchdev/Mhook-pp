@@ -19,7 +19,11 @@ newer (see `CLAUDE.md`, "Build").
 `MHOOK_ENABLE_ASAN` (declared in the root `CMakeLists.txt`) applies
 `/fsanitize=address` to the **Debug** configuration of all three targets
 (`disasm`, `mhook`, `mhook-test-app`) through a `$<$<CONFIG:Debug>:...>`
-generator expression. The option:
+generator expression. With `MHOOK_BUILD_TESTS=ON` (see
+[testing.md](testing.md)) it also instruments `mhook_tests` and the fetched
+GoogleTest/GoogleMock libraries. An instrumented test binary cannot link
+uninstrumented GoogleTest, because the MSVC STL's container annotations
+then mismatch (LNK2038 `annotate_string`). The option:
 
 - defaults to `OFF`;
 - has no effect on Release, RelWithDebInfo or MinSizeRel;
@@ -30,9 +34,9 @@ With a single-config generator such as Ninja, also pass
 `-DCMAKE_BUILD_TYPE=Debug`. With an empty build type the Debug generator
 expression is false, so the flag silently does not apply.
 
-When it is on, `mhook-test-app` also links its Debug configuration with
-`/INCREMENTAL:NO`, because the linker ignores incremental linking for
-ASan-instrumented objects anyway (warning LNK4300). MSVC runtime-check options
+When it is on, `mhook-test-app` and `mhook_tests` also link their Debug
+configuration with `/INCREMENTAL:NO`, because the linker ignores incremental
+linking for ASan-instrumented objects anyway (warning LNK4300). MSVC runtime-check options
 such as CMake's default `/RTC1` are removed from the Debug C and C++ flags
 because they are incompatible with ASan.
 
@@ -58,6 +62,10 @@ build-asan\mhook-test-app\Debug\mhook-test-app.exe
 Visual Studio editions (`Professional`, `Enterprise`, `BuildTools`) and on an
 x86 host (`HostX86`). `<version>` is the MSVC toolset folder, for example
 `14.44.35207`.
+
+The same applies to `ctest` on an ASan build. `mhook_tests` registers its
+cases with `DISCOVERY_MODE PRE_TEST`, so building needs no DLL, but `ctest`
+launches the binary and needs the DLL on `PATH` (or next to the executable).
 
 ## Interpreting findings
 
