@@ -174,11 +174,15 @@ else
     {
         echo '@echo off'
         echo 'set NoDefaultCurrentDirectoryInExePath=1'
-        echo "call \"$vcvars\" >nul 2>&1 || exit /b 1"
-        echo "cd /d \"$(cygpath -w "$PWD")\" || exit /b 1"
-        echo "\"$(cygpath -w "$cmake_exe")\" ${cmake_args[*]} >nul"
+        echo 'call "%MHOOK_TIDY_VCVARS%" >nul 2>&1 || exit /b 1'
+        echo 'cd /d "%MHOOK_TIDY_ROOT%" || exit /b 1'
+        echo "\"%MHOOK_TIDY_CMAKE%\" ${cmake_args[*]} >nul"
     } >"$tmp_dir/configure.bat"
-    if ! cmd.exe //c "$(cygpath -w "$tmp_dir/configure.bat")"; then
+    if ! MHOOK_TIDY_VCVARS="$vcvars" \
+        MHOOK_TIDY_ROOT="$(cygpath -w "$PWD")" \
+        MHOOK_TIDY_CMAKE="$(cygpath -w "$cmake_exe")" \
+        MSYS2_ENV_CONV_EXCL="MHOOK_TIDY_;${MSYS2_ENV_CONV_EXCL:-}" \
+        cmd.exe //c "$(cygpath -w "$tmp_dir/configure.bat")"; then
         echo "check_tidy: CMake configure in the VS developer environment failed" >&2
         exit 1
     fi

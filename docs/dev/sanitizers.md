@@ -32,7 +32,9 @@ expression is false, so the flag silently does not apply.
 
 When it is on, `mhook-test-app` also links its Debug configuration with
 `/INCREMENTAL:NO`, because the linker ignores incremental linking for
-ASan-instrumented objects anyway (warning LNK4300).
+ASan-instrumented objects anyway (warning LNK4300). MSVC runtime-check options
+such as CMake's default `/RTC1` are removed from the Debug C and C++ flags
+because they are incompatible with ASan.
 
 ## Running an ASan build
 

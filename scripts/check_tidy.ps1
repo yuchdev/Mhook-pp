@@ -181,15 +181,24 @@ else {
     @(
         '@echo off',
         'set NoDefaultCurrentDirectoryInExePath=1',
-        "call `"$vcvars`" >nul 2>&1 || exit /b 1",
-        "cd /d `"$((Get-Location).Path)`" || exit /b 1",
-        "`"$cmakeExe`" $($cmakeArgs -join ' ') >nul"
+        'call "%MHOOK_TIDY_VCVARS%" >nul 2>&1 || exit /b 1',
+        'cd /d "%MHOOK_TIDY_ROOT%" || exit /b 1',
+        "`"%MHOOK_TIDY_CMAKE%`" $($cmakeArgs -join ' ') >nul"
     ) | Set-Content -Encoding ascii $bat
+    $oldVcvars = $env:MHOOK_TIDY_VCVARS
+    $oldRoot = $env:MHOOK_TIDY_ROOT
+    $oldCmake = $env:MHOOK_TIDY_CMAKE
     try {
+        $env:MHOOK_TIDY_VCVARS = $vcvars
+        $env:MHOOK_TIDY_ROOT = (Get-Location).Path
+        $env:MHOOK_TIDY_CMAKE = $cmakeExe
         & cmd.exe /c $bat
         $configureStatus = $LASTEXITCODE
     }
     finally {
+        $env:MHOOK_TIDY_VCVARS = $oldVcvars
+        $env:MHOOK_TIDY_ROOT = $oldRoot
+        $env:MHOOK_TIDY_CMAKE = $oldCmake
         Remove-Item -Force $bat -ErrorAction SilentlyContinue
     }
 }
