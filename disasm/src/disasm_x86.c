@@ -2293,7 +2293,13 @@ HasSpecialExtension:
 
 			// If there is both a base and index register, the Result will probably be too wrong
 			// to even guess
-			else if (Operand->Flags & OP_GLOBAL && 
+			//
+			// MhookPlus fix (milestone 0004): skip operands longer than 16 bytes (the
+			// x87/SSE state forms fldenv/fnstenv/frstor/fnsave/fxsave/fxrstor). For them
+			// the asserts below (Length <= 0xFF, tmpScale <= 16) fire, and assert() is
+			// always on in this file, aborting the process. Only the DataSrc/DataDst
+			// reference bookkeeping is skipped; the decoded instruction is unchanged.
+			else if (Operand->Length <= 16 && Operand->Flags & OP_GLOBAL && 
 				((X86Instruction->HasBaseRegister && !X86Instruction->HasIndexRegister) ||
 				 (!X86Instruction->HasBaseRegister && X86Instruction->HasIndexRegister)))
 			{

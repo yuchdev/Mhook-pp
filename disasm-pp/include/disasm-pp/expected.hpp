@@ -32,9 +32,13 @@
 //
 //     template <class T, class E> using Expected = std::expected<T, E>;
 //     template <class E> using Unexpected = std::unexpected<E>;
+//     template <class E> using BadExpectedAccess = std::bad_expected_access<E>;
 //
 // Deliberately omitted (not needed yet): Expected<void, E>, monadic operations
-// (and_then, transform, or_else), comparison operators, emplace and swap.
+// (and_then, transform, or_else), comparison operators, emplace, swap, the
+// converting Expected(U&&) constructor, and the bad_expected_access<void> base
+// class. std::expected accepts a superset of what this type accepts, so code
+// written against it still compiles after the swap.
 
 #include <exception>
 #include <type_traits>
@@ -75,6 +79,16 @@ private:
 
 template<class E>
 Unexpected(E) -> Unexpected<E>;
+
+/// @brief True for any Unexpected<E> specialisation (implementation detail).
+template<class T>
+struct IsUnexpected : std::false_type
+{
+};
+template<class E>
+struct IsUnexpected<Unexpected<E>> : std::true_type
+{
+};
 
 /**
  * @brief Thrown by Expected::value() when the Expected holds an error
@@ -123,6 +137,7 @@ class Expected
 public:
     static_assert(!std::is_void_v<T> && !std::is_reference_v<T>,
                   "Expected<T, E>: T must be a non-void, non-reference type");
+    static_assert(!IsUnexpected<std::remove_cv_t<T>>::value, "Expected<T, E>: T must not be an Unexpected");
 
     using value_type = T;
     using error_type = E;
@@ -180,22 +195,28 @@ public:
     [[nodiscard]] constexpr T* operator->() noexcept { return std::get_if<0>(&_storage); }
 
     /// @brief The held value.
-    /// @throws BadExpectedAccess<E> if an error is held.
+    /// @throws BadExpectedAccess<E> if an error is held. Requires a copyable E
+    ///         (std::expected mandates the same).
     [[nodiscard]] constexpr const T& value() const&
+        requires std::is_copy_constructible_v<E>
     {
         throwIfError();
         return **this;
     }
     /// @brief The held value.
-    /// @throws BadExpectedAccess<E> if an error is held.
+    /// @throws BadExpectedAccess<E> if an error is held. Requires a copyable E
+    ///         (std::expected mandates the same).
     [[nodiscard]] constexpr T& value() &
+        requires std::is_copy_constructible_v<E>
     {
         throwIfError();
         return **this;
     }
     /// @brief The held value, moved out.
-    /// @throws BadExpectedAccess<E> if an error is held.
+    /// @throws BadExpectedAccess<E> if an error is held. Requires a copyable E
+    ///         (std::expected mandates the same).
     [[nodiscard]] constexpr T&& value() &&
+        requires std::is_copy_constructible_v<E>
     {
         throwIfError();
         return std::move(**this);
@@ -213,6 +234,12 @@ public:
     [[nodiscard]] constexpr T value_or(U&& fallback) const&
     {
         return has_value() ? **this : static_cast<T>(std::forward<U>(fallback));
+    }
+    /// @brief The held value moved out, or @p fallback converted to T if an error is held.
+    template<class U>
+    [[nodiscard]] constexpr T value_or(U&& fallback) &&
+    {
+        return has_value() ? std::move(**this) : static_cast<T>(std::forward<U>(fallback));
     }
 
 private:

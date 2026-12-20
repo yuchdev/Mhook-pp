@@ -47,7 +47,11 @@ enum class Mode
 enum class DecodeError
 {
     BufferTooShort,  ///< Empty input, or the instruction is longer than the bytes supplied.
-    InvalidInstruction,  ///< disasm rejected the byte sequence (INSTRUCTION::ErrorOccurred or NULL).
+    /// disasm rejected the byte sequence (INSTRUCTION::ErrorOccurred or NULL). Decode
+    /// pads a short span with zero bytes before decoding, so a truncated sequence
+    /// whose zero-padded form is invalid (for example a lone 0F 38 escape) reports
+    /// InvalidInstruction rather than BufferTooShort.
+    InvalidInstruction,
     UnsupportedMode,  ///< The Mode value is unknown, or disasm could not initialise for it.
 };
 
@@ -97,6 +101,8 @@ struct DecodedInstruction
     /// at branches, calls and returns before looking at it.
     bool is_rip_relative = false;
     /// Index of the first operand with OP_IPREL, if any.
+    /// x86 encodes at most one ModRM memory operand per instruction, so at most
+    /// one operand can be IP-relative.
     std::optional<std::uint32_t> rip_relative_operand;
     /// True when that operand's register is RIP
     /// (INSTRUCTION_OPERAND::Register == AMD64_REG_RIP). disasm reports RIP for
@@ -110,11 +116,13 @@ struct DecodedInstruction
  * @brief Decodes exactly one instruction starting at code[0], using disasm's
  *        unmodified C decoder.
  *
- * Reads at most min(code.size(), 25) bytes of @p code (25 is disasm's maximum
- * instruction length) and never reads past the end of the span: the bytes
- * are copied into a zero-padded local buffer, which disasm then decodes. An
- * instruction whose decoded length exceeds code.size() is reported as
- * BufferTooShort. Addresses disasm derives (branch targets) are computed
+ * Reads at most min(code.size(), 15) bytes of @p code (15 is the x86
+ * architectural instruction-length limit) and never reads past the end of the
+ * span: the bytes are copied into a zero-padded local buffer, which disasm then
+ * decodes. An instruction that runs past the end of a span shorter than 15
+ * bytes is reported as BufferTooShort; one that needs more than 15 bytes is
+ * InvalidInstruction. The cap also keeps disasm away from an always-on
+ * assert(), which aborts the process, on long prefix runs. Addresses disasm derives (branch targets) are computed
  * relative to code.data(), as if the bytes were executing in place.
  *
  * Reentrant and thread-safe: every call uses its own disasm state on the

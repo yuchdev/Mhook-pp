@@ -1,7 +1,7 @@
 # 01 - Create disasm-pp tests target
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

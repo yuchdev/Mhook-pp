@@ -46,6 +46,25 @@ namespace
 {
 
 static_assert(MAX_INSTRUCTION_LENGTH == 25, "disasm's maximum instruction length changed");
+static_assert(X86_MAX_INSTRUCTION_LEN == 15, "disasm's x86 instruction length limit changed");
+
+/// At most this many caller bytes are handed to disasm: the architectural x86
+/// limit, which disasm also enforces (it rejects Length > 15). Never more:
+/// disasm's prefix loop runs up to 15 prefixes before it looks at the length,
+/// and a 15-prefix sequence followed by a long ModRM/SIB/disp32/imm32 form
+/// reaches disasm's failure path with Length >= 25, where its always-on
+/// assert(Length < MAX_INSTRUCTION_LENGTH) aborts the process (disasm.c
+/// undefines NDEBUG). Bytes past the 15th are replaced by zero padding, so the
+/// prefix loop stops at byte 15 (0x00 is an opcode) and Length stays below 25.
+constexpr std::size_t kMaxInputBytes = X86_MAX_INSTRUCTION_LEN;
+
+/// Size of the zero-padded decode buffer. disasm takes no buffer length: it
+/// reads the instruction itself (at most 24 bytes from a 15-byte input plus
+/// padding) and, for a REX prefix in x64 mode, peeks one byte ahead without
+/// counting it. 64 bytes leaves ample margin for both, so disasm never reads
+/// outside this buffer.
+constexpr std::size_t kDecodeBufferBytes = 64;
+static_assert(kDecodeBufferBytes >= 2 * MAX_INSTRUCTION_LENGTH, "decode buffer needs margin past disasm's maximum");
 static_assert(MAX_OPERAND_COUNT == 3, "disasm's maximum operand count changed");
 
 /// Scope guard pairing InitDisassembler with CloseDisassembler. This is the one
@@ -121,10 +140,11 @@ Expected<DecodedInstruction, DecodeError> Decode(std::span<const std::byte> code
         return Unexpected(DecodeError::UnsupportedMode);
     }
 
-    // disasm takes no buffer length and may read up to MAX_INSTRUCTION_LENGTH
-    // bytes, so decode from a zero-padded copy; never read past the span.
-    std::array<U8, MAX_INSTRUCTION_LENGTH> buffer {};
-    const std::size_t copied = (std::min)(code.size(), buffer.size());
+    // Decode from a zero-padded copy of at most kMaxInputBytes caller bytes, so
+    // disasm never reads past the span or past this buffer, and never reaches
+    // its aborting assert (see kMaxInputBytes).
+    std::array<U8, kDecodeBufferBytes> buffer {};
+    const std::size_t copied = (std::min)(code.size(), kMaxInputBytes);
     std::memcpy(buffer.data(), code.data(), copied);
 
     DISASSEMBLER disassembler;
@@ -142,8 +162,11 @@ Expected<DecodedInstruction, DecodeError> Decode(std::span<const std::byte> code
     if (!VALID_INSTRUCTION(instruction) || instruction->Length == 0) {
         return Unexpected(DecodeError::InvalidInstruction);
     }
-    if (instruction->Length > code.size()) {
-        return Unexpected(DecodeError::BufferTooShort);
+    if (instruction->Length > copied) {
+        // The decode used padding bytes. If the caller supplied more than we
+        // copied, the real instruction exceeds the 15-byte x86 limit; otherwise
+        // the caller's span ends inside the instruction.
+        return Unexpected(code.size() > copied ? DecodeError::InvalidInstruction : DecodeError::BufferTooShort);
     }
 
     DecodedInstruction result;
