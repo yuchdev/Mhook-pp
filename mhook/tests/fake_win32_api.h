@@ -21,7 +21,8 @@ namespace mhook::test
  * Every getThreadContext() call on a thread reports the next instruction
  * pointer of that thread's scripted @ref FakeThread::ip_sequence, so a test
  * can hold a thread's IP inside a "colliding" range for a chosen number of
- * SuspendOneThread retries and then move it out.
+ * SuspendOneThread retries and then move it out. sleep() only records its
+ * argument, so a retry costs no real time.
  *
  * Handles: createToolhelp32Snapshot() and openThread() return real, unnamed
  * event handles created by the fake. The code under test closes them with the
@@ -99,6 +100,8 @@ public:
     DWORD suspendThread(HANDLE thread) override;
     DWORD resumeThread(HANDLE thread) override;
     BOOL getThreadContext(HANDLE thread, LPCONTEXT context) override;
+    /// @brief Records the call (see sleepCallCount()/sleepDurations()); never sleeps.
+    void sleep(DWORD milliseconds) override;
 
     BOOL virtualProtect(LPVOID address, SIZE_T size, DWORD new_protect, PDWORD old_protect) override;
     SIZE_T virtualQuery(LPCVOID address, PMEMORY_BASIC_INFORMATION buffer, SIZE_T length) override;
@@ -111,6 +114,10 @@ public:
     int suspendCallCount(DWORD thread_id) const;
     /// @brief Number of getThreadContext() calls made on @p thread_id's handles.
     int getThreadContextCallCount(DWORD thread_id) const;
+    /// @brief Number of sleep() calls, on any thread.
+    int sleepCallCount() const { return static_cast<int>(_sleep_durations.size()); }
+    /// @brief The argument of every sleep() call, in call order.
+    const std::vector<DWORD>& sleepDurations() const { return _sleep_durations; }
 
     /// @brief Adds a region to the scripted address space. Regions must not
     ///        overlap; the first one containing a queried address wins.
@@ -141,6 +148,7 @@ private:
     std::unordered_map<DWORD, int> _resume_calls;
     std::unordered_map<DWORD, int> _suspend_calls;
     std::unordered_map<DWORD, int> _get_context_calls;
+    std::vector<DWORD> _sleep_durations;
 
     std::vector<FakeRegion> _regions;
     std::deque<std::span<std::byte>> _allocations;

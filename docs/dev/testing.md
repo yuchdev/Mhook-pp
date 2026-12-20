@@ -114,7 +114,7 @@ in the root `CMakeLists.txt`, and covers every subdirectory added after it.
 
 `mhook.cpp` makes its thread-suspension and memory-protection calls
 (Toolhelp enumeration, `OpenThread`, `SuspendThread`/`ResumeThread`,
-`GetThreadContext`, `VirtualProtect`/`VirtualQuery`/`VirtualAlloc`/`VirtualFree`)
+`GetThreadContext`, `Sleep`, `VirtualProtect`/`VirtualQuery`/`VirtualAlloc`/`VirtualFree`)
 through `mhook::IWin32Api` (`mhook/include/mhook/win32_api.h`). The library
 always uses `mhook::defaultWin32Api()`, which forwards to the real API; a test
 passes its own implementation instead. See `ARCHITECTURE.md` §6.
@@ -124,12 +124,14 @@ passes its own implementation instead. See `ARCHITECTURE.md` §6.
   `GetThreadContext` reports) and per-thread call counters. It hands out real
   event handles because `mhook.cpp` closes them with the real `CloseHandle`.
   Its `VirtualQuery`/`VirtualAlloc` fail, so it does not model allocation.
-- The functions under test are `static`. `mhook/tests/mhook_test_hooks.h`
-  declares test-only entry points (`mhook::test::CallSuspendOtherThreadsForTest`,
-  `CallResumeOtherThreadsForTest`). They are compiled into `mhook.cpp` only
-  when the `mhook` target gets the `MHOOK_BUILD_TESTS` compile definition,
-  which `mhook/CMakeLists.txt` adds when the option is on. A library built
-  with tests on therefore contains these two extra symbols.
+- The functions under test are declared in the private header
+  `mhook/src/mhook_internal.h` (`namespace mhook::detail`, external linkage);
+  `mhook_tests` has `mhook/src` on its include path and calls them directly,
+  for example `mhook::detail::suspendOtherThreads`. The `mhook` library is
+  compiled identically whether or not `MHOOK_BUILD_TESTS` is on.
+- `IWin32Api::sleep` is part of the seam, so `FakeWin32Api` records each
+  call (`sleepCallCount()`, `sleepDurations()`) and a suspend retry costs no
+  real time.
 - For strict call-expectation tests, GoogleMock (`GTest::gmock`) is linked
   too: a `MOCK_METHOD`-based `IWin32Api` works the same way.
 

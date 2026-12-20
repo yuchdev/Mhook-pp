@@ -160,6 +160,11 @@ BOOL FakeWin32Api::getThreadContext(HANDLE thread, LPCONTEXT context)
     return TRUE;
 }
 
+void FakeWin32Api::sleep(DWORD milliseconds)
+{
+    _sleep_durations.push_back(milliseconds);
+}
+
 BOOL FakeWin32Api::virtualProtect(LPVOID /*address*/, SIZE_T /*size*/, DWORD /*new_protect*/, PDWORD old_protect)
 {
     if (old_protect != nullptr) {

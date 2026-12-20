@@ -78,6 +78,7 @@ public:
     DWORD suspendThread(HANDLE thread) override { return SuspendThread(thread); }
     DWORD resumeThread(HANDLE thread) override { return ResumeThread(thread); }
     BOOL getThreadContext(HANDLE thread, LPCONTEXT context) override { return GetThreadContext(thread, context); }
+    void sleep(DWORD milliseconds) override { ::Sleep(milliseconds); }
 
     BOOL virtualProtect(LPVOID address, SIZE_T size, DWORD new_protect, PDWORD old_protect) override
     {

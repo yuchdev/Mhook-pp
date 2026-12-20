@@ -33,6 +33,10 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
   - **D12: 0003 already delivered story 04.0's seam plumbing and two retry tests.** Task 04.0/02 moves them to `thread_safety_tests.cpp` with `sleep` assertions and the D3 counts. Task 04.0/03 adds 0003's follow-up tests: a failed snapshot, zero threads, a failed `suspendThread`, and resuming in teardown.
   - **D13: 01.0/01's thread-handle RAII is delivered in 04.0/01** as an owning handle type. Handle lifetimes are unchanged; no leak is fixed silently.
   - **D14: 02.0/03's `codeUntouched` test is not applicable unless the trampoline-copy step is factored out.** The copy is inline in `Mhook_SetHook`, and end-to-end coverage is a 0006/0007 non-goal for this milestone.
+  - **D15 (2026-12-21, found while planning 04.0): `SuspendOtherThreads` has a heap overflow, fixed as a side effect of the spec's design.**
+    - **The bug:** the code counts the process's threads in a first Toolhelp pass and `malloc`s exactly that many handle slots. A second pass then writes `g_hThreadHandles[n]` with no bounds check, so a thread created between the two passes writes past the buffer.
+    - **The fix:** task 04.0/01's caller-owned `std::vector<SuspendedThread>`, which the spec already asks for, removes the overflow. Every thread seen in the second pass is suspended, which is what the code intended.
+    - **Why it is not a silent fix:** it is recorded here, unlike the "silent fix" the story README forbids, and a test covers it. Every other tolerance behaviour (best-effort suspension, retries, give-up) stays as it is.
 
 ## Task details
 

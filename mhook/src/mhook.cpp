@@ -37,6 +37,8 @@
 #include <optional>
 #include <span>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 // All decoding goes through disasm-pp (milestone 0004); mhook includes no
 // disasm header and calls no disasm C function (ruling D8).
@@ -139,13 +141,11 @@ using mhook::detail::PatchData;
 // mhook_internal.h) so mhook_tests can inspect them; guarded by hookLock().
 Trampoline* mhook::detail::gHooks = nullptr;
 Trampoline* mhook::detail::gFreeList = nullptr;
-static HANDLE* g_hThreadHandles = NULL;
-static DWORD g_nThreadHandles = 0;
 #define MHOOK_JMPSIZE 5
 #define MHOOK_MINALLOCSIZE 4096
 
 //=========================================================================
-// Thread-suspension and memory-protection Win32 calls go through an
+// Thread-suspension, Sleep and memory-protection Win32 calls go through an
 // mhook::IWin32Api (mhook/win32_api.h) so unit tests can substitute a fake.
 // The Toolhelp functions (CreateToolhelp32Snapshot, Thread32First,
 // Thread32Next) are still bound dynamically from kernel32, now inside the
@@ -537,184 +537,263 @@ void mhook::detail::trampolineFree(Trampoline& trampoline, bool never_used) noex
 }
 
 //=========================================================================
-// Internal function:
+// Internal helpers for the thread-suspension functions.
+//=========================================================================
+namespace
+{
+
+/// The instruction pointer GetThreadContext(CONTEXT_CONTROL) reported.
+[[nodiscard]] std::uintptr_t instructionPointer(const CONTEXT& context) noexcept
+{
+#ifdef _M_IX86
+    return static_cast<std::uintptr_t>(context.Eip);
+#elif defined _M_X64
+    return static_cast<std::uintptr_t>(context.Rip);
+#else
+#    error unsupported platform
+#endif
+}
+
+/// True for a Toolhelp entry of another thread of this process (the filter
+/// both passes of suspendOtherThreads apply).
+[[nodiscard]] bool isOtherThreadOfThisProcess(const THREADENTRY32& entry) noexcept
+{
+    return entry.th32OwnerProcessID == GetCurrentProcessId() && entry.th32ThreadID != GetCurrentThreadId();
+}
+
+/// Raises the calling thread to THREAD_PRIORITY_TIME_CRITICAL for its lifetime
+/// and restores the previous priority on destruction (direct Win32 calls).
+class TimeCriticalPriority
+{
+public:
+    TimeCriticalPriority() noexcept
+        : _original {GetThreadPriority(GetCurrentThread())}
+    {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    }
+    TimeCriticalPriority(const TimeCriticalPriority&) = delete;
+    TimeCriticalPriority& operator=(const TimeCriticalPriority&) = delete;
+    ~TimeCriticalPriority() { SetThreadPriority(GetCurrentThread(), _original); }
+
+private:
+    int _original;
+};
+
+}  // namespace
+
+//=========================================================================
+// Internal function; see mhook_internal.h.
 //
 // Suspend a given thread and try to make sure that its instruction
 // pointer is not in the given range.
 //=========================================================================
-static HANDLE SuspendOneThread(mhook::IWin32Api& api, DWORD dwThreadId, PBYTE pbCode, DWORD cbBytes)
+mhook::detail::SuspendAttempt mhook::detail::suspendOneThread(IWin32Api& api,
+                                                              DWORD thread_id,
+                                                              std::span<const std::byte> patch_range) noexcept
 {
     // open the thread
-    HANDLE hThread = api.openThread(THREAD_ALL_ACCESS, FALSE, dwThreadId);
-    if (GOOD_HANDLE(hThread)) {
-        // attempt suspension
-        DWORD dwSuspendCount = api.suspendThread(hThread);
-        if (dwSuspendCount != -1) {
-            // see where the IP is
-            CONTEXT ctx;
-            ctx.ContextFlags = CONTEXT_CONTROL;
-            int nTries = 0;
-            while (api.getThreadContext(hThread, &ctx)) {
-#ifdef _M_IX86
-                PBYTE pIp = (PBYTE)(DWORD_PTR)ctx.Eip;
-#elif defined _M_X64
-                PBYTE pIp = (PBYTE)(DWORD_PTR)ctx.Rip;
-#endif
-                if (pIp >= pbCode && pIp < (pbCode + cbBytes)) {
-                    if (nTries < 3) {
-                        // oops - we should try to get the instruction pointer out of here.
-                        ODPRINTF(
-                            (L"mhooks: SuspendOneThread: suspended thread %d - IP is at %p - IS COLLIDING WITH CODE",
-                             dwThreadId,
-                             pIp));
-                        api.resumeThread(hThread);
-                        Sleep(100);
-                        api.suspendThread(hThread);
-                        nTries++;
-                    }
-                    else {
-                        // we gave it all we could. (this will probably never
-                        // happen - unless the thread has already been suspended
-                        // to begin with)
-                        ODPRINTF(
-                            (L"mhooks: SuspendOneThread: suspended thread %d - IP is at %p - IS COLLIDING WITH CODE - "
-                             L"CAN'T FIX",
-                             dwThreadId,
-                             pIp));
-                        api.resumeThread(hThread);
-                        CloseHandle(hThread);
-                        hThread = NULL;
-                        break;
-                    }
-                }
-                else {
-                    // success, the IP is not conflicting
-                    ODPRINTF(
-                        (L"mhooks: SuspendOneThread: Successfully suspended thread %d - IP is at %p", dwThreadId, pIp));
-                    break;
-                }
-            }
+    UniqueHandle thread {api.openThread(THREAD_ALL_ACCESS, FALSE, thread_id)};
+    if (!thread) {
+        return SuspendAttempt {SuspendOutcome::OpenFailed, {}};
+    }
+    // attempt suspension
+    if (api.suspendThread(thread.get()) == static_cast<DWORD>(-1)) {
+        // couldn't suspend
+        thread.reset();
+        return SuspendAttempt {SuspendOutcome::SuspendFailed, {}};
+    }
+
+    const auto range_begin = reinterpret_cast<std::uintptr_t>(patch_range.data());
+    const std::uintptr_t range_end = range_begin + patch_range.size();
+    // see where the IP is; a failing getThreadContext ends the loop and the
+    // thread counts as suspended (the original behaviour, ruling D3)
+    CONTEXT ctx {};
+    ctx.ContextFlags = CONTEXT_CONTROL;
+    int tries = 0;
+    while (api.getThreadContext(thread.get(), &ctx)) {
+        const std::uintptr_t ip = instructionPointer(ctx);
+        if (ip < range_begin || ip >= range_end) {
+            // success, the IP is not conflicting
+            ODPRINTF((L"mhooks: suspendOneThread: Successfully suspended thread %lu - IP is at %p",
+                      thread_id,
+                      reinterpret_cast<void*>(ip)));
+            break;
+        }
+        if (tries < cSuspendRetryCount) {
+            // oops - we should try to get the instruction pointer out of here.
+            ODPRINTF((L"mhooks: suspendOneThread: suspended thread %lu - IP is at %p - IS COLLIDING WITH CODE",
+                      thread_id,
+                      reinterpret_cast<void*>(ip)));
+            api.resumeThread(thread.get());
+            api.sleep(cSuspendRetryDelayMs);
+            api.suspendThread(thread.get());
+            ++tries;
         }
         else {
-            // couldn't suspend
-            CloseHandle(hThread);
-            hThread = NULL;
+            // we gave it all we could. (this will probably never
+            // happen - unless the thread has already been suspended
+            // to begin with)
+            ODPRINTF(
+                (L"mhooks: suspendOneThread: suspended thread %lu - IP is at %p - IS COLLIDING WITH CODE - "
+                 L"CAN'T FIX",
+                 thread_id,
+                 reinterpret_cast<void*>(ip)));
+            api.resumeThread(thread.get());
+            thread.reset();
+            return SuspendAttempt {SuspendOutcome::GivenUp, {}};
         }
     }
-    return hThread;
+    return SuspendAttempt {SuspendOutcome::Suspended, std::move(thread)};
 }
 
 //=========================================================================
-// Internal function:
+// Internal function; see mhook_internal.h.
 //
 // Resumes all previously suspended threads in the current process.
 //=========================================================================
-static VOID ResumeOtherThreads(mhook::IWin32Api& api)
+void mhook::detail::resumeOtherThreads(IWin32Api& api, std::vector<SuspendedThread>& threads) noexcept
 {
     // make sure things go as fast as possible
-    INT nOriginalPriority = GetThreadPriority(GetCurrentThread());
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-    // go through our list
-    for (DWORD i = 0; i < g_nThreadHandles; i++) {
-        // and resume & close thread handles
-        api.resumeThread(g_hThreadHandles[i]);
-        CloseHandle(g_hThreadHandles[i]);
+    const TimeCriticalPriority priority;
+    // go through our list, and resume & close thread handles
+    for (SuspendedThread& thread : threads) {
+        api.resumeThread(thread.handle.get());
+        thread.handle.reset();
     }
     // clean up
-    free(g_hThreadHandles);
-    g_hThreadHandles = NULL;
-    g_nThreadHandles = 0;
-    SetThreadPriority(GetCurrentThread(), nOriginalPriority);
+    threads.clear();
 }
 
 //=========================================================================
-// Internal function:
+// Internal function; see mhook_internal.h.
 //
 // Suspend all threads in this process while trying to make sure that their
 // instruction pointer is not in the given range.
 //=========================================================================
-static BOOL SuspendOtherThreads(mhook::IWin32Api& api, PBYTE pbCode, DWORD cbBytes)
+mhook::detail::SuspendAllResult mhook::detail::suspendOtherThreads(IWin32Api& api,
+                                                                   std::span<const std::byte> patch_range) noexcept
 {
-    BOOL bRet = FALSE;
-    // make sure we're the most important thread in the process
-    INT nOriginalPriority = GetThreadPriority(GetCurrentThread());
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-    // get a view of the threads in the system
-    HANDLE hSnap = api.createToolhelp32Snapshot(TH32CS_SNAPTHREAD, GetCurrentProcessId());
-    if (GOOD_HANDLE(hSnap)) {
-        THREADENTRY32 te;
-        te.dwSize = sizeof(te);
-        // count threads in this process (except for ourselves)
-        DWORD nThreadsInProcess = 0;
-        if (api.thread32First(hSnap, &te)) {
-            do {
-                if (te.th32OwnerProcessID == GetCurrentProcessId()) {
-                    if (te.th32ThreadID != GetCurrentThreadId()) {
-                        nThreadsInProcess++;
+    SuspendAllResult result;
+    {
+        // make sure we're the most important thread in the process
+        const TimeCriticalPriority priority;
+        // get a view of the threads in the system
+        UniqueHandle snapshot {api.createToolhelp32Snapshot(TH32CS_SNAPTHREAD, GetCurrentProcessId())};
+        if (snapshot) {
+            THREADENTRY32 te {};
+            te.dwSize = sizeof(te);
+            // count threads in this process (except for ourselves)
+            std::size_t other_thread_count = 0;
+            if (api.thread32First(snapshot.get(), &te)) {
+                do {
+                    if (isOtherThreadOfThisProcess(te)) {
+                        ++other_thread_count;
                     }
+                    te.dwSize = sizeof(te);
+                } while (api.thread32Next(snapshot.get(), &te));
+            }
+            ODPRINTF((L"mhooks: suspendOtherThreads: counted %zu other threads", other_thread_count));
+            if (other_thread_count != 0) {
+                // Capacity is always reserved before a thread is suspended, so
+                // the push_back below never throws; a std::bad_alloc here is the
+                // original's malloc failure (ruling D15 allows more threads
+                // than counted, hence the growth path).
+                bool allocation_failed = false;
+                try {
+                    result.threads.reserve(other_thread_count);
                 }
-                te.dwSize = sizeof(te);
-            } while (api.thread32Next(hSnap, &te));
-        }
-        ODPRINTF((L"mhooks: SuspendOtherThreads: counted %d other threads", nThreadsInProcess));
-        if (nThreadsInProcess) {
-            // alloc buffer for the handles we really suspended
-            g_hThreadHandles = (HANDLE*)malloc(nThreadsInProcess * sizeof(HANDLE));
-            if (g_hThreadHandles) {
-                ZeroMemory(g_hThreadHandles, nThreadsInProcess * sizeof(HANDLE));
-                DWORD nCurrentThread = 0;
-                BOOL bFailed = FALSE;
-                te.dwSize = sizeof(te);
-                // go through every thread
-                if (api.thread32First(hSnap, &te)) {
-                    do {
-                        if (te.th32OwnerProcessID == GetCurrentProcessId()) {
-                            if (te.th32ThreadID != GetCurrentThreadId()) {
+                catch (const std::bad_alloc&) {
+                    allocation_failed = true;
+                }
+                if (!allocation_failed) {
+                    te.dwSize = sizeof(te);
+                    // go through every thread
+                    if (api.thread32First(snapshot.get(), &te)) {
+                        do {
+                            if (isOtherThreadOfThisProcess(te)) {
+                                if (result.threads.size() == result.threads.capacity()) {
+                                    try {
+                                        result.threads.reserve(result.threads.size() * 2);
+                                    }
+                                    catch (const std::bad_alloc&) {
+                                        allocation_failed = true;
+                                        break;
+                                    }
+                                }
                                 // attempt to suspend it
-                                g_hThreadHandles[nCurrentThread] =
-                                    SuspendOneThread(api, te.th32ThreadID, pbCode, cbBytes);
-                                if (GOOD_HANDLE(g_hThreadHandles[nCurrentThread])) {
+                                SuspendAttempt attempt = suspendOneThread(api, te.th32ThreadID, patch_range);
+                                if (attempt.outcome == SuspendOutcome::Suspended) {
                                     ODPRINTF(
-                                        (L"mhooks: SuspendOtherThreads: successfully suspended %d", te.th32ThreadID));
-                                    nCurrentThread++;
+                                        (L"mhooks: suspendOtherThreads: successfully suspended %lu", te.th32ThreadID));
+                                    result.threads.push_back(
+                                        SuspendedThread {std::move(attempt.handle), te.th32ThreadID});
                                 }
                                 else {
-                                    ODPRINTF((L"mhooks: SuspendOtherThreads: error while suspending thread %d: %d",
+                                    ODPRINTF((L"mhooks: suspendOtherThreads: error while suspending thread %lu: %d",
                                               te.th32ThreadID,
-                                              gle()));
-                                    // TODO: this might not be the wisest choice
-                                    // but we can choose to ignore failures on
-                                    // thread suspension. It's pretty unlikely that
+                                              static_cast<int>(attempt.outcome)));
+                                    // Failures on thread suspension are ignored on
+                                    // purpose (best effort): it's pretty unlikely that
                                     // we'll fail - and even if we do, the chances
                                     // of a thread's IP being in the wrong place
                                     // is pretty small.
-                                    // bFailed = TRUE;
                                 }
                             }
-                        }
-                        te.dwSize = sizeof(te);
-                    } while (api.thread32Next(hSnap, &te) && !bFailed);
+                            te.dwSize = sizeof(te);
+                        } while (api.thread32Next(snapshot.get(), &te));
+                    }
                 }
-                g_nThreadHandles = nCurrentThread;
-                bRet = !bFailed;
+                // on allocation failure (the original's malloc-failure path) the
+                // threads suspended so far are resumed below, so none stays suspended
+                result.succeeded = !allocation_failed;
             }
+            snapshot.reset();
         }
-        CloseHandle(hSnap);
-        // TODO: we might want to have another pass to make sure all threads
-        //  in the current process (including those that might have been
-        //  created since we took the original snapshot) have been
-        //  suspended.
+        else {
+            ODPRINTF((L"mhooks: suspendOtherThreads: can't CreateToolhelp32Snapshot: %d", gle()));
+        }
+        // the priority is restored here, before the failure path below
     }
-    else {
-        ODPRINTF((L"mhooks: SuspendOtherThreads: can't CreateToolhelp32Snapshot: %d", gle()));
+    if (!result.succeeded) {
+        ODPRINTF((L"mhooks: suspendOtherThreads: Had a problem (or not running multithreaded), resuming all threads."));
+        resumeOtherThreads(api, result.threads);
     }
-    SetThreadPriority(GetCurrentThread(), nOriginalPriority);
-    if (!bRet) {
-        ODPRINTF((L"mhooks: SuspendOtherThreads: Had a problem (or not running multithreaded), resuming all threads."));
-        ResumeOtherThreads(api);
-    }
-    return bRet;
+    return result;
 }
+
+//=========================================================================
+// Resumes, on scope exit, whatever is still in a suspended-thread list.
+// Mhook_SetHook/Mhook_Unhook resume explicitly at the original points (which
+// empties the list, so this is then a no-op); the guard only makes sure no
+// path can leave threads suspended. Declared after the hook lock, so it runs
+// while the lock is still held.
+//=========================================================================
+namespace
+{
+
+class ResumeOnScopeExit
+{
+public:
+    ResumeOnScopeExit(mhook::IWin32Api& api, std::vector<mhook::detail::SuspendedThread>& threads) noexcept
+        : _api {api}
+        , _threads {threads}
+    {
+    }
+    ResumeOnScopeExit(const ResumeOnScopeExit&) = delete;
+    ResumeOnScopeExit& operator=(const ResumeOnScopeExit&) = delete;
+    ~ResumeOnScopeExit()
+    {
+        if (!_threads.empty()) {
+            mhook::detail::resumeOtherThreads(_api, _threads);
+        }
+    }
+
+private:
+    mhook::IWin32Api& _api;
+    std::vector<mhook::detail::SuspendedThread>& _threads;
+};
+
+}  // namespace
 
 //=========================================================================
 // Internal function; see mhook_internal.h.
@@ -955,8 +1034,12 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
         const DWORD dwInstructionLength = static_cast<DWORD>(*overwrite_size);
         ODPRINTF((L"mhooks: Mhook_SetHook: disassembly signals %d bytes", dwInstructionLength));
         // suspend every other thread in this process, and make sure their IP
-        // is not in the code we're about to overwrite.
-        SuspendOtherThreads(api, (PBYTE)pSystemFunction, dwInstructionLength);
+        // is not in the code we're about to overwrite. The list is owned here;
+        // the guard resumes it if it is somehow still non-empty at scope exit
+        // (before the lock is released).
+        mhook::detail::SuspendAllResult suspended =
+            mhook::detail::suspendOtherThreads(api, std::span<const std::byte> {target, dwInstructionLength});
+        const ResumeOnScopeExit resume_guard {api, suspended.threads};
         // allocate a trampoline structure (TODO: it is pretty wasteful to get
         // VirtualAlloc to grab chunks of memory smaller than 100 bytes)
         pTrampoline = mhook::detail::trampolineAlloc(
@@ -1058,7 +1141,7 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
             }
         }
         // resume everybody else
-        ResumeOtherThreads(api);
+        mhook::detail::resumeOtherThreads(api, suspended.threads);
     }
     else {
         ODPRINTF((L"mhooks: disassembly covers fewer than %d bytes (unacceptable)", MHOOK_JMPSIZE));
@@ -1080,9 +1163,11 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
     Trampoline* pTrampoline =
         mhook::detail::trampolineGet(mhook::detail::TrampolineAddress::fromPointer(pHookedFunction));
     if (pTrampoline) {
-        // make sure nobody's executing code where we're about to overwrite a few bytes
-        SuspendOtherThreads(
-            api, reinterpret_cast<PBYTE>(pTrampoline->pSystemFunction.get()), pTrampoline->cbOverwrittenCode);
+        // make sure nobody's executing code where we're about to overwrite a few bytes;
+        // the guard resumes the list if it is somehow still non-empty at scope exit
+        mhook::detail::SuspendAllResult suspended = mhook::detail::suspendOtherThreads(
+            api, std::span<const std::byte> {pTrampoline->pSystemFunction.get(), pTrampoline->cbOverwrittenCode});
+        const ResumeOnScopeExit resume_guard {api, suspended.threads};
         ODPRINTF((L"mhooks: Mhook_Unhook: found struct at %p", pTrampoline));
         DWORD dwOldProtectSystemFunction = 0;
         // make memory writable
@@ -1114,30 +1199,7 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
             ODPRINTF((L"mhooks: Mhook_Unhook: failed VirtualProtect 1: %d", gle()));
         }
         // make the other guys runnable
-        ResumeOtherThreads(api);
+        mhook::detail::resumeOtherThreads(api, suspended.threads);
     }
     return bRet;
 }
-
-//=========================================================================
-// Test-only entry points into the file-local suspension functions, so
-// mhook_tests can drive them through a fake mhook::IWin32Api. Compiled only
-// when the mhook target is built with MHOOK_BUILD_TESTS (see
-// mhook/CMakeLists.txt); declared in mhook/tests/mhook_test_hooks.h. The
-// functions themselves keep their static linkage.
-#ifdef MHOOK_BUILD_TESTS
-namespace mhook::test
-{
-
-BOOL CallSuspendOtherThreadsForTest(mhook::IWin32Api& api, PBYTE pbCode, DWORD cbBytes)
-{
-    return SuspendOtherThreads(api, pbCode, cbBytes);
-}
-
-VOID CallResumeOtherThreadsForTest(mhook::IWin32Api& api)
-{
-    ResumeOtherThreads(api);
-}
-
-}  // namespace mhook::test
-#endif  // MHOOK_BUILD_TESTS

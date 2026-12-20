@@ -30,12 +30,14 @@ namespace mhook
  * @brief Seam over the Win32 calls mhook.cpp makes for thread suspension and
  *        memory protection, so unit tests can substitute a test double.
  *
- * Covers only the calls enumerated in
- * docs/roadmap/0003-test-infrastructure-foundation/plan.md: Toolhelp thread
+ * Twelve methods: the calls enumerated in
+ * docs/roadmap/0003-test-infrastructure-foundation/plan.md (Toolhelp thread
  * enumeration, thread open/suspend/resume/context, and
- * VirtualProtect/VirtualQuery/VirtualAlloc/VirtualFree. Every other Win32 call
- * in mhook.cpp (CloseHandle, Sleep, GetProcAddress, thread priority, ...) stays
- * a direct call.
+ * VirtualProtect/VirtualQuery/VirtualAlloc/VirtualFree), plus Sleep, added in
+ * milestone 0005 (ruling D1) so the suspend-retry delay is observable without
+ * really sleeping. Every other Win32 call in mhook.cpp (CloseHandle,
+ * GetCurrentThreadId, GetCurrentProcessId, GetProcAddress, thread priority,
+ * ...) stays a direct call.
  *
  * Each method has exactly the contract of the Win32 function it is named
  * after: same arguments, same return value, same GetLastError() behaviour.
@@ -65,6 +67,10 @@ public:
     virtual DWORD resumeThread(HANDLE thread) = 0;
     /// @brief GetThreadContext. @p context->ContextFlags selects what is read.
     virtual BOOL getThreadContext(HANDLE thread, LPCONTEXT context) = 0;
+    /// @brief Sleep: suspends the calling thread for @p milliseconds. Used for
+    ///        the 100 ms pause between suspend retries; a test double may only
+    ///        record the call.
+    virtual void sleep(DWORD milliseconds) = 0;
 
     /// @brief VirtualProtect on the current process.
     virtual BOOL virtualProtect(LPVOID address, SIZE_T size, DWORD new_protect, PDWORD old_protect) = 0;

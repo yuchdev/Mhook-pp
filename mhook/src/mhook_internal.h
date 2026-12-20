@@ -37,6 +37,8 @@
 #include <optional>
 #include <span>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 #include <mhook/win32_api.h>
 
@@ -524,5 +526,212 @@ void listPrepend(Trampoline*& list_head, Trampoline& node) noexcept;
  * @param never_used True if no thread can have executed the trampoline's code.
  */
 void trampolineFree(Trampoline& trampoline, bool never_used) noexcept;
+
+/**
+ * @name Thread suspension
+ *
+ * Mhook_SetHook and Mhook_Unhook suspend every other thread of the process
+ * while they rewrite a function's first bytes, and make sure no suspended
+ * thread's instruction pointer lies inside those bytes (ARCHITECTURE.md
+ * section 6). Every Toolhelp, thread-control and Sleep call goes through
+ * IWin32Api (ruling D1); CloseHandle, GetCurrentThreadId, GetCurrentProcessId
+ * and Get/SetThreadPriority stay direct calls.
+ *
+ * Suspension is best effort, exactly as in the original: a thread that cannot
+ * be opened or suspended, or whose IP cannot be moved out of the patch range,
+ * is skipped and the hook proceeds anyway.
+ *
+ * Thread safety: none of these functions is thread-safe. Mhook_SetHook and
+ * Mhook_Unhook call them while holding hookLock().
+ * @{
+ */
+
+/// @brief Number of resume-sleep-resuspend retries for a thread whose IP is in
+///        the patch range before it is given up on (so at most 4 IP probes).
+inline constexpr int cSuspendRetryCount = 3;
+
+/// @brief Pause between resuming a colliding thread and suspending it again, in ms.
+inline constexpr DWORD cSuspendRetryDelayMs = 100;
+
+/**
+ * @brief Move-only owner of a Win32 kernel-object HANDLE.
+ *
+ * Closes the handle with a direct ::CloseHandle when destroyed, reset or
+ * move-assigned over. Both NULL and INVALID_HANDLE_VALUE count as "no handle"
+ * (the original GOOD_HANDLE test) and are never closed, so it can hold the
+ * result of OpenThread (NULL on failure) and CreateToolhelp32Snapshot
+ * (INVALID_HANDLE_VALUE on failure) alike.
+ *
+ * Owning a thread handle does not keep the thread suspended or resume it:
+ * closing a suspended thread's handle leaves the thread suspended. Resuming is
+ * resumeOtherThreads()'s job.
+ *
+ * Thread safety: a single instance must not be used from two threads at once.
+ */
+class UniqueHandle
+{
+public:
+    /// @brief No handle.
+    UniqueHandle() noexcept = default;
+
+    /// @brief Takes ownership of @p handle (which may be NULL or INVALID_HANDLE_VALUE).
+    explicit UniqueHandle(HANDLE handle) noexcept
+        : _handle {handle}
+    {
+    }
+
+    UniqueHandle(const UniqueHandle&) = delete;
+    UniqueHandle& operator=(const UniqueHandle&) = delete;
+
+    /// @brief Takes over @p other's handle; @p other is left holding none.
+    UniqueHandle(UniqueHandle&& other) noexcept
+        : _handle {std::exchange(other._handle, nullptr)}
+    {
+    }
+
+    /// @brief Closes the current handle (if valid), then takes over @p other's.
+    UniqueHandle& operator=(UniqueHandle&& other) noexcept
+    {
+        if (this != &other) {
+            reset(std::exchange(other._handle, nullptr));
+        }
+        return *this;
+    }
+
+    /// @brief Closes the handle if it is valid.
+    ~UniqueHandle() { reset(); }
+
+    /// @brief The owned handle value, still owned by this object.
+    [[nodiscard]] HANDLE get() const noexcept { return _handle; }
+
+    /// @brief True unless the handle is NULL or INVALID_HANDLE_VALUE.
+    [[nodiscard]] explicit operator bool() const noexcept { return isValid(_handle); }
+
+    /// @brief Closes the current handle (if valid) and takes ownership of @p handle.
+    void reset(HANDLE handle = nullptr) noexcept
+    {
+        const HANDLE old = std::exchange(_handle, handle);
+        if (isValid(old)) {
+            ::CloseHandle(old);
+        }
+    }
+
+private:
+    [[nodiscard]] static bool isValid(HANDLE handle) noexcept
+    {
+        return handle != nullptr && handle != INVALID_HANDLE_VALUE;
+    }
+
+    HANDLE _handle = nullptr;
+};
+
+/// @brief Result of one suspendOneThread() call.
+enum class SuspendOutcome
+{
+    Suspended,  ///< suspended, IP clear of the patch range (or unreadable); handle kept
+    OpenFailed,  ///< api.openThread failed; nothing to close
+    SuspendFailed,  ///< api.suspendThread returned (DWORD)-1; handle closed
+    GivenUp,  ///< IP still in the patch range after cSuspendRetryCount retries; resumed, handle closed
+};
+
+/// @brief What suspendOneThread() reports: the outcome and, only for
+///        SuspendOutcome::Suspended, the owned handle of the suspended thread.
+struct SuspendAttempt
+{
+    SuspendOutcome outcome = SuspendOutcome::OpenFailed;
+    UniqueHandle handle;  ///< valid only when outcome is Suspended
+};
+
+/// @brief One thread suspendOtherThreads() suspended and kept (replaces an
+///        entry of the old g_hThreadHandles array). Move-only.
+struct SuspendedThread
+{
+    UniqueHandle handle;  ///< owned; resumeOtherThreads() resumes, then closes it
+    DWORD thread_id = 0;  ///< Toolhelp thread id, for diagnostics and tests
+};
+
+/// @brief What suspendOtherThreads() returns.
+struct SuspendAllResult
+{
+    /// The threads left suspended, in enumeration order; the caller owns them
+    /// and must pass them to resumeOtherThreads().
+    std::vector<SuspendedThread> threads;
+    /// The original SuspendOtherThreads' BOOL result: false if the snapshot
+    /// failed, no other thread of the process was counted, or the handle list
+    /// could not be allocated; true otherwise, even if individual threads were
+    /// skipped. Mhook_SetHook/Mhook_Unhook ignore it, as before.
+    bool succeeded = false;
+};
+
+/**
+ * @brief Suspends one thread and makes sure its instruction pointer is outside
+ *        @p patch_range (was SuspendOneThread).
+ *
+ * Opens the thread once with THREAD_ALL_ACCESS and suspends it. Then, while
+ * api.getThreadContext (CONTEXT_CONTROL) succeeds, reads Eip/Rip: if the IP is
+ * outside [patch_range.begin, patch_range.end) the thread stays suspended
+ * (Suspended). If it is inside, the thread is resumed, api.sleep(100) is
+ * called and the thread is suspended again (the re-suspend's result is not
+ * checked), up to cSuspendRetryCount times; on the next collision it is
+ * resumed, its handle closed, and the outcome is GivenUp. A failing
+ * getThreadContext ends the loop, at the start or mid-retry, and the thread
+ * counts as Suspended with its handle kept (the original's behaviour, kept on
+ * purpose, ruling D3).
+ *
+ * @param api         Seam for openThread/suspendThread/getThreadContext/resumeThread/sleep.
+ * @param thread_id   Thread to suspend; must not be the calling thread.
+ * @param patch_range Bytes about to be overwritten; only compared, never read.
+ * @return The outcome; the handle is valid only for SuspendOutcome::Suspended,
+ *         and the caller then owns a suspended thread it must resume.
+ */
+[[nodiscard]] SuspendAttempt suspendOneThread(IWin32Api& api,
+                                              DWORD thread_id,
+                                              std::span<const std::byte> patch_range) noexcept;
+
+/**
+ * @brief Suspends every other thread of the current process, keeping their
+ *        IPs out of @p patch_range (was SuspendOtherThreads).
+ *
+ * Raises the calling thread to THREAD_PRIORITY_TIME_CRITICAL, takes a
+ * TH32CS_SNAPTHREAD snapshot of the current process and walks it twice,
+ * considering only entries whose th32OwnerProcessID is the current process and
+ * whose th32ThreadID is not the calling thread (THREADENTRY32::dwSize is reset
+ * before every Thread32First/Next). The first pass counts them; if the count is
+ * zero nothing is suspended. The second pass calls suspendOneThread() for each
+ * and keeps the Suspended ones; every other outcome is tolerated. Then the
+ * snapshot is closed and the priority restored.
+ *
+ * Every thread seen in the second pass is attempted, even if more threads
+ * appear than the first pass counted. The original wrote past the end of its
+ * first-pass-sized array in that case (ruling D15); the vector removes that.
+ *
+ * If the result is not succeeded, resumeOtherThreads() is called on the (then
+ * empty) list, as the original did; it only toggles the priority. If growing
+ * the list throws std::bad_alloc (the original's malloc failure), every thread
+ * suspended so far is resumed and closed, and an empty, not-succeeded result
+ * is returned. No exception escapes.
+ *
+ * @param api         Seam for the Toolhelp calls and, through suspendOneThread(),
+ *                    the thread-control calls.
+ * @param patch_range Bytes about to be overwritten; only compared, never read.
+ * @return The suspended threads (ownership passes to the caller, who must call
+ *         resumeOtherThreads()) and the original BOOL result.
+ */
+[[nodiscard]] SuspendAllResult suspendOtherThreads(IWin32Api& api, std::span<const std::byte> patch_range) noexcept;
+
+/**
+ * @brief Resumes and closes every thread in @p threads, then clears it (was ResumeOtherThreads).
+ *
+ * Raises the calling thread to THREAD_PRIORITY_TIME_CRITICAL, then for each
+ * entry, in order, calls api.resumeThread and then closes the handle; finally
+ * restores the priority. The priority is toggled even when @p threads is
+ * empty, as before. Resume failures are ignored.
+ *
+ * @param api     Seam for resumeThread.
+ * @param threads Threads from suspendOtherThreads(); empty on return.
+ */
+void resumeOtherThreads(IWin32Api& api, std::vector<SuspendedThread>& threads) noexcept;
+
+/// @}
 
 }  // namespace mhook::detail
