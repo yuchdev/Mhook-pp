@@ -1,7 +1,7 @@
 # Story 03.0 - Trampoline memory management rewrite
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete (2026-12-21)
 **Depends on:** Story 01.0 (needs the rewritten `Trampoline` struct and address types before the allocator can carve blocks of them)
 
 ## Scope
@@ -12,9 +12,9 @@ This story rewrites `BlockAlloc` (reserves/commits a 4KB-or-larger `PAGE_EXECUTE
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Rewrite BlockAlloc](01-rewrite-block-alloc.md) | ⬜ Not started | 02 |
-| 02 | [Rewrite TrampolineAlloc and free-list bookkeeping](02-rewrite-trampoline-alloc-and-free-list.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Rewrite BlockAlloc](01-rewrite-block-alloc.md) | ✅ Complete | 02 |
+| 02 | [Rewrite TrampolineAlloc and free-list bookkeeping](02-rewrite-trampoline-alloc-and-free-list.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

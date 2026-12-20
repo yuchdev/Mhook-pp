@@ -6,7 +6,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 |-------|------|--------|-------|
 | 01.0 | Global state and trampoline data structures | ✅ Complete | ✅ |
 | 02.0 | Hook placement logic rewrite | ✅ Complete | ✅ |
-| 03.0 | Trampoline memory management rewrite | ⬜ Not started | ⬜ |
+| 03.0 | Trampoline memory management rewrite | ✅ Complete | ✅ |
 | 04.0 | Thread-safety rewrite using the Win32 API seam | ⬜ Not started | ⬜ |
 
 ## Notes & decisions
@@ -93,11 +93,30 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
   - derive the RIP disp32 offset from the decoder instead of the hardcoded `+3`, which is wrong if a legacy prefix precedes REX;
   - check that the copied prologue plus the emitted jump fit in `cMaxCodeBytes`. Only the 14-byte long-jump form can overflow, and only if `TrampolineAlloc`'s window is broken.
 
-### Story 03.0 - Trampoline memory management rewrite (⬜ Not started)
+### Story 03.0 - Trampoline memory management rewrite (✅ 2026-12-21)
 
-**Delivered:** Not yet — see [README.md](03.0-trampoline-memory-management-rewrite/README.md) for planned scope.
+**Delivered (bf44c89):**
+- `mhook::detail::blockAlloc(api, target, lower, upper, block_size)`: the same spiral search as before (0, −1, +1, −2, +2 blocks, strictly inside the window), with the same stop on a `virtualQuery` failure and the same `RegionSize` check (D3). Address arithmetic is done on `uintptr_t` with the same wrap-around. It returns the new block's entries without touching the free list.
+- `trampolineAlloc`: identical window math, and the new block still goes in front of the existing free list. It also carries two fixes:
+  - **ARCHITECTURE.md §9 fix:** a failed block allocation no longer replaces the free list with NULL.
+  - **D2 fix:** when a new block is linked in front of the old list head, the old head's back-pointer is now set.
+- `findTrampolineInRange` (strict bounds, unlinks the entry itself), `trampolineGet`, `trampolineFree(never_used)`, `listRemove`/`listPrepend` and the `gHooks`/`gFreeList` globals now live in `mhook::detail`. `allocationBlockSize()` is a separate function.
+- `g_nHooksInUse` is removed (D11).
+- The leaked-trampoline design is unchanged: unhook leaks, and only the never-patched `SetHook` failure path recycles a trampoline.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:**
+- `FakeWin32Api` gains an opt-in memory model: scripted regions, queued allocations, and call logs (bbd91a9).
+- `mhook/tests/trampoline_alloc_tests.cpp` adds 39 tests on x64 and 35 on Win32. They include regression tests for both fixes and the `decodableCodeSize` tests deferred from 02.0.
+- ctest 132/132 on x64 and 118/118 on Win32 in Debug, Release and ASan; test-app parity in Debug and Release; format clean.
+- Reviews: feature-reviewer LGTM; security-auditor PASS (LOW findings only, all pre-existing).
+
+**Reconciliation note:**
+- Tasks 01 and 02 were consumed together in one commit, because both fixes sit in the block splice. The signatures follow D3 and D6 (the window stays a parameter; camelCase names). `trampolineAlloc` returns `nullptr` rather than `std::optional`. The free-list fix keeps the prepend order ("append" in the spec would have changed the success path).
+- Task 03 was consumed, with the spec's helper names mapped to the real fake and functions.
+
+**Notes:**
+- A wrap-around test of the spiral was suggested but not added. Spiral candidates are always multiples of `block_size` from a block-aligned start, so they reach 0 or the window edge, and stop there because of the strict bounds, before they could wrap.
+- `trampolineAlloc` stops as soon as either side of the spiral leaves the window. That only reduces availability; it is pre-existing and LOW.
 
 ### Story 04.0 - Thread-safety rewrite using the Win32 API seam (⬜ Not started)
 

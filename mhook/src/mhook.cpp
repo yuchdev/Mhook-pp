@@ -1052,7 +1052,7 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
                 ODPRINTF((L"mhooks: Mhook_SetHook: Hooked the function!"));
             }
             else {
-                // if we failed discard the trampoline (forcing VirtualFree)
+                // if we failed, return the never-used trampoline to the free list
                 mhook::detail::trampolineFree(*pTrampoline, true);
                 pTrampoline = NULL;
             }
