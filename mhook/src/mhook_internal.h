@@ -214,4 +214,42 @@ private:
  */
 CriticalSection& hookLock() noexcept;
 
+/**
+ * @brief Follows jump stubs from @p code to the real function body (was SkipJumps).
+ *
+ * Mhook_SetHook calls it on both the system function and the hook function, so
+ * import thunks, incremental-linking stubs and hot-patch pads are hooked at the
+ * code they lead to. Patterns, checked in this order:
+ *
+ * - x86 only, two independent optional skips applied in sequence: `8B FF`
+ *   (`mov edi,edi` hot-patch pad) advances 2 bytes, then `55 8B EC 5D`
+ *   (MSVC's collapsed `push ebp; mov ebp,esp; pop ebp`) advances 4 bytes.
+ *   They do not recurse; the jump checks below run at the advanced position.
+ * - `FF 25`: on x86, `jmp dword ptr [abs32]`: reads the absolute pointer at
+ *   code+2, then reads the pointer stored there, and follows that (a double
+ *   dereference). On x64, `jmp qword ptr [rip+disp32]`: reads the 8-byte
+ *   pointer at code+6+disp32 and follows it.
+ * - x64 only, `48 FF 25 disp32` (REX.W form): reads the 8-byte pointer at
+ *   code+7+disp32 and follows it.
+ * - `E9 rel32`: follows code+5+rel32.
+ * - `EB rel8`: follows code+2+rel8, with rel8 signed.
+ *
+ * Each followed destination is resolved recursively, so chains of stubs are
+ * walked to the end. Operands are read with std::memcpy, so they may be
+ * unaligned.
+ *
+ * @param code Address of the code to inspect; must be readable.
+ * @return The final address reached after following every jump. If no jump
+ *         matches at the (possibly pad-advanced) position, returns @p code
+ *         itself, not the address after an x86 pad.
+ *
+ * @warning Reads target memory (and any pointer slots it references) in place
+ *          without validating that it is readable, unchanged from the
+ *          original; an unreadable address faults.
+ * @warning No cycle guard: stubs that jump to each other (or `EB FE`) recurse
+ *          without end, as in the original. Kept as-is for behaviour parity;
+ *          a candidate for a future hardening task.
+ */
+[[nodiscard]] std::byte* skipJumps(std::byte* code) noexcept;
+
 }  // namespace mhook::detail
