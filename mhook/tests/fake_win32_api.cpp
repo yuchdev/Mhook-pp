@@ -1,6 +1,7 @@
 #include "fake_win32_api.h"
 
 #include <cstdint>
+#include <cstring>
 
 #include <utility>
 
@@ -10,6 +11,9 @@ namespace mhook::test
 namespace
 {
 
+/// Page granularity virtualQuery() rounds BaseAddress down to, as VirtualQuery does.
+constexpr std::uintptr_t cPageSize = 0x1000;
+
 int countFor(const std::unordered_map<DWORD, int>& counts, DWORD thread_id)
 {
     auto it = counts.find(thread_id);
@@ -17,6 +21,11 @@ int countFor(const std::unordered_map<DWORD, int>& counts, DWORD thread_id)
 }
 
 }  // namespace
+
+FakeWin32Api::FakeWin32Api()
+    : FakeWin32Api(std::vector<FakeThread> {})
+{
+}
 
 FakeWin32Api::FakeWin32Api(std::vector<FakeThread> threads)
     : _threads(std::move(threads))
@@ -159,16 +168,60 @@ BOOL FakeWin32Api::virtualProtect(LPVOID /*address*/, SIZE_T /*size*/, DWORD /*n
     return TRUE;
 }
 
-SIZE_T FakeWin32Api::virtualQuery(LPCVOID /*address*/, PMEMORY_BASIC_INFORMATION /*buffer*/, SIZE_T /*length*/)
+SIZE_T FakeWin32Api::virtualQuery(LPCVOID address, PMEMORY_BASIC_INFORMATION buffer, SIZE_T length)
 {
+    const auto queried = reinterpret_cast<std::uintptr_t>(address);
+    _query_log.push_back(queried);
+    if (buffer == nullptr || length < sizeof(MEMORY_BASIC_INFORMATION)) {
+        SetLastError(ERROR_BAD_LENGTH);
+        return 0;
+    }
+    for (const FakeRegion& region : _regions) {
+        if (queried < region.base || queried - region.base >= region.size) {
+            continue;
+        }
+        const std::uintptr_t page = queried / cPageSize * cPageSize;
+        const std::uintptr_t reported_base = page < region.base ? region.base : page;
+        const bool is_free = region.state == MEM_FREE;
+        *buffer = MEMORY_BASIC_INFORMATION {};
+        buffer->BaseAddress = reinterpret_cast<PVOID>(reported_base);
+        buffer->AllocationBase = is_free ? nullptr : reinterpret_cast<PVOID>(region.base);
+        buffer->AllocationProtect = is_free ? 0 : region.protect;
+        buffer->RegionSize = region.base + region.size - reported_base;
+        buffer->State = region.state;
+        buffer->Protect = region.protect;
+        buffer->Type = is_free ? 0 : MEM_PRIVATE;
+        return sizeof(MEMORY_BASIC_INFORMATION);
+    }
     SetLastError(ERROR_INVALID_PARAMETER);
     return 0;
 }
 
-LPVOID FakeWin32Api::virtualAlloc(LPVOID /*address*/, SIZE_T /*size*/, DWORD /*allocation_type*/, DWORD /*protect*/)
+LPVOID FakeWin32Api::virtualAlloc(LPVOID address, SIZE_T size, DWORD allocation_type, DWORD protect)
 {
-    SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-    return nullptr;
+    _alloc_log.push_back({reinterpret_cast<std::uintptr_t>(address), size, allocation_type, protect});
+    if (_allocations.empty()) {
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return nullptr;
+    }
+    const std::span<std::byte> memory = _allocations.front();
+    _allocations.pop_front();
+    if (memory.empty() || memory.size() < size) {
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return nullptr;
+    }
+    std::memset(memory.data(), 0, size);  // VirtualAlloc commits zero-filled pages
+    return memory.data();
+}
+
+void FakeWin32Api::addRegion(const FakeRegion& region)
+{
+    _regions.push_back(region);
+}
+
+void FakeWin32Api::queueAllocation(std::span<std::byte> memory)
+{
+    _allocations.push_back(memory);
 }
 
 BOOL FakeWin32Api::virtualFree(LPVOID /*address*/, SIZE_T /*size*/, DWORD /*free_type*/)

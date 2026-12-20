@@ -6,6 +6,7 @@ add_executable(${TARGET}
   suspend_other_threads_mock_test.cpp
   trampoline_struct_tests.cpp
   hook_placement_tests.cpp
+  trampoline_alloc_tests.cpp
 )
 target_link_libraries(${TARGET} PRIVATE mhook GTest::gtest_main GTest::gmock)
 # Tests call mhook internals through the private header mhook/src/mhook_internal.h.
