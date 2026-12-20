@@ -25,9 +25,11 @@ This document describes how the library works internally. For usage see [README.
 ```
 
 - **`mhook/include/mhook/mhook.h`** declares the public API (`Mhook_SetHook`, `Mhook_Unhook`) and defines `_M_IX86_X64` for either supported architecture.
-- **`mhook/src/mhook.cpp`** (~900 lines) holds the whole engine. Everything except the two API functions is `static`.
+- **`mhook/src/mhook.cpp`** (~900 lines) holds the whole engine. Everything except the two API functions is `static` (plus two test-only entry points compiled only with `MHOOK_BUILD_TESTS`; see §6).
+- **`mhook/include/mhook/win32_api.h`** and **`mhook/src/win32_api.cpp`** define `mhook::IWin32Api`, the seam over the thread-suspension and memory-protection Win32 calls, and its default implementation `mhook::defaultWin32Api()` (see §6).
 - **`disasm/`** is vendored third-party code. `mhook.cpp` uses only `InitDisassembler`, `GetInstruction` and `CloseDisassembler`, reading `Length`, `Type`, `OperandCount`, `Operands[]` and `X86.*` fields from the returned `INSTRUCTION`. Most of its size is the opcode tables in `disasm_x86_tables.h`.
-- **`mhook-test-app/`** is the only test: it hooks five functions in sequence, calls them, and unhooks. It has no assertions, so you check the console output by eye.
+- **`mhook-test-app/`** is a demo: it hooks five functions in sequence, calls them, and unhooks. It has no assertions, so you check the console output by eye.
+- **`mhook/tests/`** holds `mhook_tests`, the GoogleTest/ctest unit-test binary (built with `-DMHOOK_BUILD_TESTS=ON`; see `docs/dev/testing.md`).
 
 ## 2. Core idea: inline hook with a trampoline
 
@@ -90,7 +92,6 @@ Scratch data produced by `DisassembleAndSkip` for one hook operation:
 | `g_pFreeList` | Pre-carved trampolines available for new hooks. |
 | `g_nHooksInUse` | Counter, decremented in `TrampolineFree`. |
 | `g_hThreadHandles`, `g_nThreadHandles` | Handles of the threads suspended for the current operation. |
-| `fnCreateToolhelp32Snapshot`, `fnThread32First`, `fnThread32Next` | Toolhelp functions bound dynamically from kernel32 via `GetProcAddress`. |
 
 ## 4. `Mhook_SetHook` step by step
 
@@ -141,6 +142,12 @@ Overwriting code that another thread is executing can crash the process, so ever
 - **`ResumeOtherThreads`** resumes and closes every handle that was kept, then frees the handle array.
 
 The critical section serialises concurrent `Mhook_*` calls. It does not stop other code from calling a function while it is being hooked — that is what thread suspension is for.
+
+### The `IWin32Api` seam
+
+The suspension and memory-protection calls go through `mhook::IWin32Api` (`mhook/include/mhook/win32_api.h`): `CreateToolhelp32Snapshot`, `Thread32First`/`Thread32Next`, `OpenThread`, `SuspendThread`/`ResumeThread`, `GetThreadContext`, `VirtualProtect`, `VirtualQuery`, `VirtualAlloc` and `VirtualFree` (the last has no call site, since trampoline blocks are never freed). `Mhook_SetHook` and `Mhook_Unhook` take `mhook::defaultWin32Api()` once and pass it down to `SuspendOtherThreads`, `SuspendOneThread`, `ResumeOtherThreads`, `TrampolineAlloc` and `BlockAlloc`. The default implementation forwards every call unchanged. It resolves the three Toolhelp functions with `GetProcAddress` against kernel32, as the file-level globals did before, but on the first `Mhook_*` call rather than at static initialisation. Every other Win32 call (`CloseHandle`, `Sleep`, thread priority, `FlushInstructionCache`, …) is still direct.
+
+Unit tests substitute `FakeWin32Api` (`mhook/tests/`) to drive the retry logic above without real threads. They reach the `static` functions through `mhook::test::CallSuspendOtherThreadsForTest` / `CallResumeOtherThreadsForTest`, which are compiled into `mhook.cpp` only when the `mhook` target is built with `MHOOK_BUILD_TESTS`.
 
 ## 7. `Mhook_Unhook`
 

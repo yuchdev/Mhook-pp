@@ -1,7 +1,7 @@
 # 02 - Inject seam into suspend/resume and alloc paths
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

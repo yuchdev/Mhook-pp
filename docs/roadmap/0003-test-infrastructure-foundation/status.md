@@ -6,7 +6,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 |-------|------|--------|-------|
 | 01.0 | Wire GoogleTest/GoogleMock as a dependency | ✅ Complete | ✅ |
 | 02.0 | mhook test target scaffolding | ✅ Complete | ✅ |
-| 03.0 | Win32 API mocking seam in `mhook` | ⬜ Not started | ⬜ |
+| 03.0 | Win32 API mocking seam in `mhook` | ✅ Complete | ✅ |
 
 ## Notes & decisions
 
@@ -51,11 +51,26 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 **Reconciliation note:** `DISCOVERY_MODE PRE_TEST` was added to the spec's plain `gtest_discover_tests(${TARGET})`, so that an ASan build does not need the ASan runtime DLL on `PATH` just to build.
 
-### Story 03.0 - Win32 API mocking seam in `mhook` (⬜ Not started)
+### Story 03.0 - Win32 API mocking seam in `mhook` (✅ 2026-12-20)
 
-**Delivered:** Not yet — see [README.md](03.0-win32-api-mocking-seam-in-mhook/README.md) for planned scope.
+**Delivered:**
+- `mhook/include/mhook/win32_api.h`: `mhook::IWin32Api` with exactly the 11 specified methods (Doxygen-documented), plus the `mhook::defaultWin32Api()` declaration.
+- `mhook/src/win32_api.cpp`: the default `Win32Api`, which forwards unchanged. Toolhelp is resolved with `GetProcAddress(GetModuleHandleA("kernel32"), ...)`.
+- `mhook/src/mhook.cpp`: `IWin32Api&` threaded through `SuspendOneThread`, `SuspendOtherThreads`, `ResumeOtherThreads`, `TrampolineAlloc` and `BlockAlloc`. `Mhook_SetHook`/`Mhook_Unhook` take `defaultWin32Api()` once. The `fn*` Toolhelp globals are removed. The diff is 43 lines changed one-for-one, all call-site redirection or parameter threading. Test-only `mhook::test::CallSuspendOtherThreadsForTest`/`CallResumeOtherThreadsForTest` are compiled under `#ifdef MHOOK_BUILD_TESTS`.
+- `mhook/tests/`: `FakeWin32Api` (`.h`/`.cpp`), `mhook_test_hooks.h`, `suspend_other_threads_mock_test.cpp` (2 cases), and the `CMakeLists.txt` sources. `mhook/CMakeLists.txt` adds `target_compile_definitions(mhook PRIVATE MHOOK_BUILD_TESTS)` under the option.
+- Docs: `ARCHITECTURE.md` §1, §3 and §6 (the new subsection "The `IWin32Api` seam"), `CLAUDE.md` (build and architecture bullets), and `docs/dev/testing.md` ("Mocking the Win32 API").
 
-**Tests / gate:** Not yet — see the story's final `04-tests.md` task.
+**Tests / gate:**
+- x64 and Win32 Debug builds with tests on: zero warnings, and `ctest -C Debug` reports 3/3 passing (`Smoke.TrueIsTrue` plus both `SuspendOtherThreadsMock` cases).
+- ASan Debug (x64 and Win32): 3/3 passing, and `mhook-test-app` prints no AddressSanitizer report.
+- `mhook-test-app` parity against the 0001 baseline, ignoring HeapAlloc/NtClose lines: 5/5 runs identical on x64 and 5/5 on Win32.
+- Format gate: `scripts/check_format.sh` reports 7 files clean (all new files are gated).
+
+**Reconciliation note:**
+- 01 *consumed*. Parameter names and private members follow the coding standard (`snake_case`, `_snake_case`) rather than the spec snippet's camelCase. The header also declares `defaultWin32Api()`, which the spec snippet omitted.
+- 02 *consumed*, with the Phase R corrections: `TrampolineAlloc` is threaded too, and there is no `VirtualFree` call site. Toolhelp resolution now happens on the first `Mhook_*` call instead of at static initialisation. It is the same lookup through the same module, only later.
+- 03 *consumed*, with these departures: `FakeThread` fields are `thread_id`/`ip_sequence` and the unused `suspendCount` field is dropped, since the fake tracks it internally. Handles are real owned events, not synthetic values (Phase R). `virtualQuery`/`virtualAlloc` fail rather than "always succeed", because a fake success pointer would be written through by `BlockAlloc`. `getThreadContextCallCount` was added.
+- 04 *consumed*. `GivesUpAfterThreeRetries` asserts `resumeCallCount == 4`, not the spec's 3 (Phase R). Both tests also call `CallResumeOtherThreadsForTest`, which releases the global handle list and asserts the post-resume count.
 
 ## Milestone 3 - closing summary
 
