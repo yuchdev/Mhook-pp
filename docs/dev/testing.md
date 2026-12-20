@@ -4,9 +4,11 @@ MhookPlus uses GoogleTest and GoogleMock, pulled in via CMake `FetchContent`
 and pinned to release `v1.15.2` by its commit hash
 (`b514bdc898e2951020cbdca1304b75f5950d1f59`), not by the tag name, because a
 tag can be moved upstream. To upgrade, change both the hash and its
-`# vX.Y.Z` comment in the root `CMakeLists.txt`, and this page. They are fetched and built only when the
-`MHOOK_BUILD_TESTS` option is `ON` (default `OFF`), so a library-only build
-needs no network access and does not pay GoogleTest's build cost.
+`# vX.Y.Z` comment in the root `CMakeLists.txt`, and this page.
+
+GoogleTest is fetched and built only when the `MHOOK_BUILD_TESTS` option is
+`ON` (default `OFF`), so a library-only build needs no network access and
+does not pay GoogleTest's build cost.
 
 ## Why FetchContent, not vcpkg/Conan
 

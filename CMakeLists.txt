@@ -27,6 +27,7 @@ if (MHOOK_BUILD_TESTS)
   include(FetchContent)
   # Pinned by commit hash, not by the (movable) tag name. To upgrade, change
   # both the hash and the tag comment, and update docs/dev/testing.md.
+  # No GIT_SHALLOW: a shallow clone cannot reliably fetch a bare commit hash.
   FetchContent_Declare(
     googletest
     GIT_REPOSITORY https://github.com/google/googletest.git
@@ -43,7 +44,9 @@ if (MHOOK_BUILD_TESTS)
   # annotate_string / annotate_vector).
   if (MHOOK_ENABLE_ASAN AND MSVC)
     foreach (gtest_target gtest gtest_main gmock gmock_main)
-      target_compile_options(${gtest_target} PRIVATE $<$<CONFIG:Debug>:/fsanitize=address>)
+      if (TARGET ${gtest_target})
+        target_compile_options(${gtest_target} PRIVATE $<$<CONFIG:Debug>:/fsanitize=address>)
+      endif ()
     endforeach ()
   endif ()
   enable_testing()
