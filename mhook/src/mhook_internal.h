@@ -30,9 +30,133 @@
 #pragma once
 
 #include <Windows.h>
+#include <cstddef>
+
+#include <array>
+#include <type_traits>
 
 namespace mhook::detail
 {
+
+/// @brief Size of each of a Trampoline's code buffers, in bytes (was MHOOKS_MAX_CODE_BYTES).
+inline constexpr std::size_t cMaxCodeBytes = 32;
+
+/// @brief Maximum number of RIP-relative instructions patched per hook (was MHOOKS_MAX_RIPS).
+inline constexpr std::size_t cMaxRips = 4;
+
+/**
+ * @brief Non-owning code address tagged with what it points at.
+ *
+ * Each Tag gives a distinct type, so a system-function address, a hook-function
+ * address and a trampoline's code address cannot be assigned to one another
+ * without a visible conversion through get(). The wrapper is exactly one
+ * pointer, trivially copyable and destructible, and its all-zero bit pattern
+ * is the null (default) state, so it can live inside a Trampoline carved from
+ * zeroed VirtualAlloc memory.
+ *
+ * @tparam Tag Empty marker type naming the kind of address.
+ */
+template<typename Tag>
+class Address
+{
+public:
+    /// @brief Null address.
+    constexpr Address() noexcept = default;
+
+    /// @brief Wraps @p ptr; explicit so raw pointers never convert silently.
+    constexpr explicit Address(std::byte* ptr) noexcept
+        : _ptr {ptr}
+    {
+    }
+
+    /**
+     * @brief Wraps a Win32-style untyped pointer (PVOID, PBYTE, ...).
+     *
+     * The named factory keeps the void*-to-byte conversion visible at call
+     * sites while avoiding a reinterpret_cast at each of them.
+     */
+    [[nodiscard]] static Address fromPointer(void* ptr) noexcept { return Address {static_cast<std::byte*>(ptr)}; }
+
+    /// @brief The wrapped pointer (null for a default-constructed Address).
+    [[nodiscard]] constexpr std::byte* get() const noexcept { return _ptr; }
+
+    /// @brief True if the address is non-null.
+    [[nodiscard]] constexpr explicit operator bool() const noexcept { return _ptr != nullptr; }
+
+    /// @brief Same-tag equality; addresses of different tags do not compare.
+    [[nodiscard]] friend constexpr bool operator==(Address lhs, Address rhs) noexcept = default;
+
+private:
+    std::byte* _ptr = nullptr;
+};
+
+/// @brief Tag for the address of the original (hooked) function's code.
+struct SystemFunctionTag
+{
+};
+
+/// @brief Tag for the address of the caller-supplied hook function.
+struct HookFunctionTag
+{
+};
+
+/// @brief Tag for the address of a trampoline's relocated-code entry point.
+struct TrampolineTag
+{
+};
+
+/// @brief Address of the function being hooked (after SkipJumps).
+using SystemFunctionAddress = Address<SystemFunctionTag>;
+/// @brief Address of the hook function (after SkipJumps).
+using HookFunctionAddress = Address<HookFunctionTag>;
+/// @brief Address of Trampoline::codeTrampoline, the "call original" entry point handed to callers.
+using TrampolineAddress = Address<TrampolineTag>;
+
+/**
+ * @brief Everything mhook stores about one hook (was MHOOKS_TRAMPOLINE).
+ *
+ * Trampolines are carved from 4 KB VirtualAlloc'd, zero-filled blocks that
+ * BlockAlloc casts to Trampoline* without constructing objects. That is valid
+ * because Trampoline is an implicit-lifetime aggregate whose all-zero bit
+ * pattern equals its default state; the static_asserts below pin this down.
+ * Its size must also stay what it was, because BlockAlloc's trampolines-per-
+ * block count is cAllocSize / sizeof(Trampoline).
+ *
+ * The field names and order are kept from the original struct for
+ * reviewability against it; this deliberately departs from the _snake_case
+ * member convention (ruling D6) for this aggregate only.
+ *
+ * Executable code lives in the three code buffers, so the whole structure is
+ * made PAGE_EXECUTE_READWRITE while a hook is written.
+ */
+struct Trampoline
+{
+    SystemFunctionAddress pSystemFunction;  ///< the original system function
+    DWORD cbOverwrittenCode = 0;  ///< number of bytes overwritten by the jump
+    HookFunctionAddress pHookFunction;  ///< the hook function that we provide
+    /// code that jumps to the hook function (used when the hook is out of rel32 range)
+    std::array<std::byte, cMaxCodeBytes> codeJumpToHookFunction {};
+    /// the first few bytes from the system function and a jump to the remainder in the original location
+    std::array<std::byte, cMaxCodeBytes> codeTrampoline {};
+    /// unmodified original code (codeTrampoline gets its IP-relative addressing patched)
+    std::array<std::byte, cMaxCodeBytes> codeUntouched {};
+    /// in the free list: previous free entry; in the hook list: previous hook
+    Trampoline* pPrevTrampoline = nullptr;
+    /// in the free list: next free entry; in the hook list: next hook
+    Trampoline* pNextTrampoline = nullptr;
+};
+
+static_assert(sizeof(SystemFunctionAddress) == sizeof(void*));
+static_assert(std::is_trivially_copyable_v<SystemFunctionAddress>);
+static_assert(std::is_trivially_destructible_v<SystemFunctionAddress>);
+static_assert(!std::is_convertible_v<SystemFunctionAddress, HookFunctionAddress>);
+static_assert(!std::is_convertible_v<HookFunctionAddress, TrampolineAddress>);
+static_assert(!std::is_convertible_v<TrampolineAddress, SystemFunctionAddress>);
+static_assert(std::is_aggregate_v<Trampoline>);
+static_assert(std::is_trivially_copyable_v<Trampoline>);
+static_assert(std::is_trivially_destructible_v<Trampoline>);
+static_assert(sizeof(Trampoline) == (sizeof(void*) == 8 ? 136 : 116),
+              "Trampoline size changed; BlockAlloc's per-block count depends on it");
 
 /**
  * @brief Thin owner of a Win32 CRITICAL_SECTION satisfying BasicLockable, so

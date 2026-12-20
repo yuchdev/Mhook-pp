@@ -19,6 +19,7 @@
 // IN THE SOFTWARE.
 
 #include <Windows.h>
+#include <cstddef>
 #include <stdio.h>
 #include <tlhelp32.h>
 
@@ -117,26 +118,9 @@ inline void __cdecl odprintf(PCWSTR format, ...)
 #endif  // #ifndef ODPRINTF
 
 //=========================================================================
-#define MHOOKS_MAX_CODE_BYTES 32
-#define MHOOKS_MAX_RIPS 4
-
-//=========================================================================
 // The trampoline structure - stores every bit of info about a hook
-struct MHOOKS_TRAMPOLINE
-{
-    PBYTE pSystemFunction;  // the original system function
-    DWORD cbOverwrittenCode;  // number of bytes overwritten by the jump
-    PBYTE pHookFunction;  // the hook function that we provide
-    BYTE codeJumpToHookFunction[MHOOKS_MAX_CODE_BYTES];  // placeholder for code that jumps to the hook function
-    BYTE codeTrampoline[MHOOKS_MAX_CODE_BYTES];  // placeholder for code that holds the first few
-                                                 //   bytes from the system function and a jump to the remainder
-                                                 //   in the original location
-    BYTE codeUntouched[MHOOKS_MAX_CODE_BYTES];  // placeholder for unmodified original code
-                                                //   (we patch IP-relative addressing)
-    MHOOKS_TRAMPOLINE* pPrevTrampoline;  // When in the free list, thess are pointers to the prev and next entry.
-    MHOOKS_TRAMPOLINE*
-        pNextTrampoline;  // When not in the free list, this is a pointer to the prev and next trampoline in use.
-};
+// (mhook::detail::Trampoline, declared in mhook_internal.h)
+using mhook::detail::Trampoline;
 
 //=========================================================================
 // The patch data structures - store info about rip-relative instructions
@@ -152,13 +136,13 @@ struct MHOOKS_PATCHDATA
     S64 nLimitUp;
     S64 nLimitDown;
     DWORD nRipCnt;
-    MHOOKS_RIPINFO rips[MHOOKS_MAX_RIPS];
+    MHOOKS_RIPINFO rips[mhook::detail::cMaxRips];
 };
 
 //=========================================================================
 // Global vars
-static MHOOKS_TRAMPOLINE* g_pHooks = NULL;
-static MHOOKS_TRAMPOLINE* g_pFreeList = NULL;
+static Trampoline* g_pHooks = NULL;
+static Trampoline* g_pFreeList = NULL;
 static DWORD g_nHooksInUse = 0;
 static HANDLE* g_hThreadHandles = NULL;
 static DWORD g_nThreadHandles = 0;
@@ -178,7 +162,7 @@ static DWORD g_nThreadHandles = 0;
 // Remove the trampoline from the specified list, updating the head pointer
 // if necessary.
 //=========================================================================
-static VOID ListRemove(MHOOKS_TRAMPOLINE** pListHead, MHOOKS_TRAMPOLINE* pNode)
+static VOID ListRemove(Trampoline** pListHead, Trampoline* pNode)
 {
     if (pNode->pPrevTrampoline) {
         pNode->pPrevTrampoline->pNextTrampoline = pNode->pNextTrampoline;
@@ -204,7 +188,7 @@ static VOID ListRemove(MHOOKS_TRAMPOLINE** pListHead, MHOOKS_TRAMPOLINE* pNode)
 //
 // Prepend the trampoline from the specified list and update the head pointer.
 //=========================================================================
-static VOID ListPrepend(MHOOKS_TRAMPOLINE** pListHead, MHOOKS_TRAMPOLINE* pNode)
+static VOID ListPrepend(Trampoline** pListHead, Trampoline* pNode)
 {
     pNode->pPrevTrampoline = NULL;
     pNode->pNextTrampoline = (*pListHead);
@@ -338,7 +322,7 @@ static size_t RoundDown(size_t addr, size_t rndDown)
 // Will attempt allocate a block of memory within the specified range, as
 // near as possible to the specified function.
 //=========================================================================
-static MHOOKS_TRAMPOLINE* BlockAlloc(mhook::IWin32Api& api, PBYTE pSystemFunction, PBYTE pbLower, PBYTE pbUpper)
+static Trampoline* BlockAlloc(mhook::IWin32Api& api, PBYTE pSystemFunction, PBYTE pbLower, PBYTE pbUpper)
 {
     SYSTEM_INFO sSysInfo = {};
     ::GetSystemInfo(&sSysInfo);
@@ -346,7 +330,7 @@ static MHOOKS_TRAMPOLINE* BlockAlloc(mhook::IWin32Api& api, PBYTE pSystemFunctio
     // Always allocate in bulk, in case the system actually has a smaller allocation granularity than MINALLOCSIZE.
     const ptrdiff_t cAllocSize = max(sSysInfo.dwAllocationGranularity, MHOOK_MINALLOCSIZE);
 
-    MHOOKS_TRAMPOLINE* pRetVal = NULL;
+    Trampoline* pRetVal = NULL;
     PBYTE pModuleGuess = (PBYTE)RoundDown((size_t)pSystemFunction, cAllocSize);
     int loopCount = 0;
     for (PBYTE pbAlloc = pModuleGuess; pbLower < pbAlloc && pbAlloc < pbUpper; ++loopCount) {
@@ -359,10 +343,10 @@ static MHOOKS_TRAMPOLINE* BlockAlloc(mhook::IWin32Api& api, PBYTE pSystemFunctio
         // free & large enough?
         if (mbi.State == MEM_FREE && mbi.RegionSize >= (unsigned)cAllocSize) {
             // and then try to allocate it
-            pRetVal = (MHOOKS_TRAMPOLINE*)api.virtualAlloc(
-                pbAlloc, cAllocSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+            pRetVal =
+                (Trampoline*)api.virtualAlloc(pbAlloc, cAllocSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
             if (pRetVal) {
-                size_t trampolineCount = cAllocSize / sizeof(MHOOKS_TRAMPOLINE);
+                size_t trampolineCount = cAllocSize / sizeof(Trampoline);
                 ODPRINTF((L"mhooks: BlockAlloc: Allocated block at %p as %d trampolines", pRetVal, trampolineCount));
 
                 pRetVal[0].pPrevTrampoline = NULL;
@@ -393,16 +377,16 @@ static MHOOKS_TRAMPOLINE* BlockAlloc(mhook::IWin32Api& api, PBYTE pSystemFunctio
 //
 // Will try to allocate a big block of memory inside the required range.
 //=========================================================================
-static MHOOKS_TRAMPOLINE* FindTrampolineInRange(PBYTE pLower, PBYTE pUpper)
+static Trampoline* FindTrampolineInRange(PBYTE pLower, PBYTE pUpper)
 {
     if (!g_pFreeList) {
         return NULL;
     }
 
     // This is a standard free list, except we're doubly linked to deal with soem return shenanigans.
-    MHOOKS_TRAMPOLINE* curEntry = g_pFreeList;
+    Trampoline* curEntry = g_pFreeList;
     while (curEntry) {
-        if ((MHOOKS_TRAMPOLINE*)pLower < curEntry && curEntry < (MHOOKS_TRAMPOLINE*)pUpper) {
+        if ((Trampoline*)pLower < curEntry && curEntry < (Trampoline*)pUpper) {
             ListRemove(&g_pFreeList, curEntry);
 
             return curEntry;
@@ -420,9 +404,9 @@ static MHOOKS_TRAMPOLINE* FindTrampolineInRange(PBYTE pLower, PBYTE pUpper)
 // Will try to allocate the trampoline structure within 2 gigabytes of
 // the target function.
 //=========================================================================
-static MHOOKS_TRAMPOLINE* TrampolineAlloc(mhook::IWin32Api& api, PBYTE pSystemFunction, S64 nLimitUp, S64 nLimitDown)
+static Trampoline* TrampolineAlloc(mhook::IWin32Api& api, PBYTE pSystemFunction, S64 nLimitUp, S64 nLimitDown)
 {
-    MHOOKS_TRAMPOLINE* pTrampoline = NULL;
+    Trampoline* pTrampoline = NULL;
 
     // determine lower and upper bounds for the allocation locations.
     // in the basic scenario this is +/- 2GB but IP-relative instructions
@@ -465,12 +449,12 @@ static MHOOKS_TRAMPOLINE* TrampolineAlloc(mhook::IWin32Api& api, PBYTE pSystemFu
 //
 // Return the internal trampoline structure that belongs to a hooked function.
 //=========================================================================
-static MHOOKS_TRAMPOLINE* TrampolineGet(PBYTE pHookedFunction)
+static Trampoline* TrampolineGet(mhook::detail::TrampolineAddress pHookedFunction)
 {
-    MHOOKS_TRAMPOLINE* pCurrent = g_pHooks;
+    Trampoline* pCurrent = g_pHooks;
 
     while (pCurrent) {
-        if ((PBYTE) & (pCurrent->codeTrampoline) == pHookedFunction) {
+        if (mhook::detail::TrampolineAddress {pCurrent->codeTrampoline.data()} == pHookedFunction) {
             return pCurrent;
         }
 
@@ -485,7 +469,7 @@ static MHOOKS_TRAMPOLINE* TrampolineGet(PBYTE pHookedFunction)
 //
 // Free a trampoline structure.
 //=========================================================================
-static VOID TrampolineFree(MHOOKS_TRAMPOLINE* pTrampoline, BOOL bNeverUsed)
+static VOID TrampolineFree(Trampoline* pTrampoline, BOOL bNeverUsed)
 {
     ListRemove(&g_pHooks, pTrampoline);
 
@@ -817,7 +801,7 @@ static DWORD DisassembleAndSkip(PVOID pFunction, DWORD dwMinLen, MHOOKS_PATCHDAT
                     pdata->nLimitUp = nAdjustedDisplacement;
                 }
                 // store patch info
-                if (pdata->nRipCnt < MHOOKS_MAX_RIPS) {
+                if (pdata->nRipCnt < mhook::detail::cMaxRips) {
                     pdata->rips[pdata->nRipCnt].dwOffset = dwRet + 3;
                     pdata->rips[pdata->nRipCnt].nDisplacement = pins->X86.Displacement;
                     pdata->nRipCnt++;
@@ -842,7 +826,7 @@ static DWORD DisassembleAndSkip(PVOID pFunction, DWORD dwMinLen, MHOOKS_PATCHDAT
 //=========================================================================
 BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
 {
-    MHOOKS_TRAMPOLINE* pTrampoline = NULL;
+    Trampoline* pTrampoline = NULL;
     PVOID pSystemFunction = *ppSystemFunction;
     // real Win32 calls by default; the seam is documented in mhook/win32_api.h
     mhook::IWin32Api& api = mhook::defaultWin32Api();
@@ -873,17 +857,16 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
                     pSystemFunction, dwInstructionLength, PAGE_EXECUTE_READWRITE, &dwOldProtectSystemFunction)) {
                 ODPRINTF((L"mhooks: Mhook_SetHook: readwrite set on system function"));
                 // mark our trampoline buffer to PAGE_EXECUTE_READWRITE
-                if (api.virtualProtect(pTrampoline,
-                                       sizeof(MHOOKS_TRAMPOLINE),
-                                       PAGE_EXECUTE_READWRITE,
-                                       &dwOldProtectTrampolineFunction)) {
+                if (api.virtualProtect(
+                        pTrampoline, sizeof(Trampoline), PAGE_EXECUTE_READWRITE, &dwOldProtectTrampolineFunction)) {
                     ODPRINTF((L"mhooks: Mhook_SetHook: readwrite set on trampoline structure"));
 
                     // create our trampoline function
-                    PBYTE pbCode = pTrampoline->codeTrampoline;
+                    PBYTE pbCode = reinterpret_cast<PBYTE>(pTrampoline->codeTrampoline.data());
                     // save original code..
+                    const std::byte* const pbOriginal = static_cast<const std::byte*>(pSystemFunction);
                     for (DWORD i = 0; i < dwInstructionLength; i++) {
-                        pTrampoline->codeUntouched[i] = pbCode[i] = ((PBYTE)pSystemFunction)[i];
+                        pTrampoline->codeUntouched.data()[i] = pTrampoline->codeTrampoline.data()[i] = pbOriginal[i];
                     }
                     pbCode += dwInstructionLength;
                     // plus a jump to the continuation in the original location
@@ -891,7 +874,9 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
                     ODPRINTF((L"mhooks: Mhook_SetHook: updated the trampoline"));
 
                     // fix up any IP-relative addressing in the code
-                    FixupIPRelativeAddressing(pTrampoline->codeTrampoline, (PBYTE)pSystemFunction, &patchdata);
+                    FixupIPRelativeAddressing(reinterpret_cast<PBYTE>(pTrampoline->codeTrampoline.data()),
+                                              (PBYTE)pSystemFunction,
+                                              &patchdata);
 
                     DWORD_PTR dwDistance = (PBYTE)pHookFunction < (PBYTE)pSystemFunction
                         ? (PBYTE)pSystemFunction - (PBYTE)pHookFunction
@@ -906,16 +891,15 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
                         // within +/- 2GB of the API, so we do the long jump in there.
                         // the API will jump to the "reverse trampoline" which
                         // will jump to the user's hook code.
-                        pbCode = pTrampoline->codeJumpToHookFunction;
+                        const PBYTE pbJumpToHook = reinterpret_cast<PBYTE>(pTrampoline->codeJumpToHookFunction.data());
+                        pbCode = pbJumpToHook;
                         pbCode = EmitJump(pbCode, (PBYTE)pHookFunction);
                         ODPRINTF((L"mhooks: Mhook_SetHook: created reverse trampoline"));
-                        FlushInstructionCache(GetCurrentProcess(),
-                                              pTrampoline->codeJumpToHookFunction,
-                                              pbCode - pTrampoline->codeJumpToHookFunction);
+                        FlushInstructionCache(GetCurrentProcess(), pbJumpToHook, pbCode - pbJumpToHook);
 
                         // update the API itself
                         pbCode = (PBYTE)pSystemFunction;
-                        pbCode = EmitJump(pbCode, pTrampoline->codeJumpToHookFunction);
+                        pbCode = EmitJump(pbCode, pbJumpToHook);
                     }
                     else {
                         // the jump will be at most 5 bytes so we can do it directly
@@ -926,13 +910,13 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
 
                     // update data members
                     pTrampoline->cbOverwrittenCode = dwInstructionLength;
-                    pTrampoline->pSystemFunction = (PBYTE)pSystemFunction;
-                    pTrampoline->pHookFunction = (PBYTE)pHookFunction;
+                    pTrampoline->pSystemFunction = mhook::detail::SystemFunctionAddress::fromPointer(pSystemFunction);
+                    pTrampoline->pHookFunction = mhook::detail::HookFunctionAddress::fromPointer(pHookFunction);
 
                     // flush instruction cache and restore original protection
-                    FlushInstructionCache(GetCurrentProcess(), pTrampoline->codeTrampoline, dwInstructionLength);
+                    FlushInstructionCache(GetCurrentProcess(), pTrampoline->codeTrampoline.data(), dwInstructionLength);
                     api.virtualProtect(pTrampoline,
-                                       sizeof(MHOOKS_TRAMPOLINE),
+                                       sizeof(Trampoline),
                                        dwOldProtectTrampolineFunction,
                                        &dwOldProtectTrampolineFunction);
                 }
@@ -950,7 +934,7 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
             if (pTrampoline->pSystemFunction) {
                 // this is what the application will use as the entry point
                 // to the "original" unhooked function.
-                *ppSystemFunction = pTrampoline->codeTrampoline;
+                *ppSystemFunction = pTrampoline->codeTrampoline.data();
                 ODPRINTF((L"mhooks: Mhook_SetHook: Hooked the function!"));
             }
             else {
@@ -979,30 +963,32 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
     // held until the function returns
     std::scoped_lock lock {mhook::detail::hookLock()};
     // get the trampoline structure that corresponds to our function
-    MHOOKS_TRAMPOLINE* pTrampoline = TrampolineGet((PBYTE)pHookedFunction);
+    Trampoline* pTrampoline = TrampolineGet(mhook::detail::TrampolineAddress::fromPointer(pHookedFunction));
     if (pTrampoline) {
         // make sure nobody's executing code where we're about to overwrite a few bytes
-        SuspendOtherThreads(api, pTrampoline->pSystemFunction, pTrampoline->cbOverwrittenCode);
+        SuspendOtherThreads(
+            api, reinterpret_cast<PBYTE>(pTrampoline->pSystemFunction.get()), pTrampoline->cbOverwrittenCode);
         ODPRINTF((L"mhooks: Mhook_Unhook: found struct at %p", pTrampoline));
         DWORD dwOldProtectSystemFunction = 0;
         // make memory writable
-        if (api.virtualProtect(pTrampoline->pSystemFunction,
+        if (api.virtualProtect(pTrampoline->pSystemFunction.get(),
                                pTrampoline->cbOverwrittenCode,
                                PAGE_EXECUTE_READWRITE,
                                &dwOldProtectSystemFunction)) {
             ODPRINTF((L"mhooks: Mhook_Unhook: readwrite set on system function"));
-            PBYTE pbCode = (PBYTE)pTrampoline->pSystemFunction;
+            std::byte* const pbCode = pTrampoline->pSystemFunction.get();
             for (DWORD i = 0; i < pTrampoline->cbOverwrittenCode; i++) {
-                pbCode[i] = pTrampoline->codeUntouched[i];
+                pbCode[i] = pTrampoline->codeUntouched.data()[i];
             }
             // flush instruction cache and make memory unwritable
-            FlushInstructionCache(GetCurrentProcess(), pTrampoline->pSystemFunction, pTrampoline->cbOverwrittenCode);
-            api.virtualProtect(pTrampoline->pSystemFunction,
+            FlushInstructionCache(
+                GetCurrentProcess(), pTrampoline->pSystemFunction.get(), pTrampoline->cbOverwrittenCode);
+            api.virtualProtect(pTrampoline->pSystemFunction.get(),
                                pTrampoline->cbOverwrittenCode,
                                dwOldProtectSystemFunction,
                                &dwOldProtectSystemFunction);
             // return the original function pointer
-            *ppHookedFunction = pTrampoline->pSystemFunction;
+            *ppHookedFunction = pTrampoline->pSystemFunction.get();
             bRet = TRUE;
             ODPRINTF((L"mhooks: Mhook_Unhook: sysfunc: %p", *ppHookedFunction));
             // free the trampoline while not really discarding it from memory
