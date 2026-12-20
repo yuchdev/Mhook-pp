@@ -1,7 +1,7 @@
 # 01 - Design C++20 decode result and error types
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

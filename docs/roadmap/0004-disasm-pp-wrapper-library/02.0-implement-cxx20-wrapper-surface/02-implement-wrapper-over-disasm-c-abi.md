@@ -1,7 +1,7 @@
 # 02 - Implement wrapper over disasm C ABI
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

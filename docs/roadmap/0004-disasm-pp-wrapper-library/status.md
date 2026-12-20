@@ -5,7 +5,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
 | 01.0 | Scaffold the disasm-pp target | ✅ Complete | ✅ |
-| 02.0 | Implement the C++20 wrapper surface | ⬜ Not started | ⬜ |
+| 02.0 | Implement the C++20 wrapper surface | ✅ Complete | ✅ |
 | 03.0 | disasm-pp test target and decode-battery tests | ⬜ Not started | ⬜ |
 
 ## Notes & decisions
@@ -38,11 +38,29 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - `git diff -- disasm/` is empty.
 - `check_format.sh` and `check_format.ps1` both report 9 files clean.
 
-### Story 02.0 - Implement the C++20 wrapper surface (⬜ Not started)
+### Story 02.0 - Implement the C++20 wrapper surface (✅ 2026-12-20)
 
-**Delivered:** Not yet — see [README.md](02.0-implement-cxx20-wrapper-surface/README.md) for planned scope.
+**Delivered:**
+- `disasm-pp/include/disasm-pp/expected.hpp`: the in-house `disasmpp::Expected<T, E>`, `Unexpected<E>` (with CTAD) and `BadExpectedAccess<E>`. They mirror `std::expected`'s member names so that moving to C++23 is an alias swap (per the user ruling).
+- `disasm-pp/include/disasm-pp/disasm.hpp`: `Mode`, `DecodeError`, `Category`, `DecodedInstruction`, and `[[nodiscard]] Expected<DecodedInstruction, DecodeError> Decode(std::span<const std::byte>, Mode) noexcept`.
+  - It includes no disasm header and names no disasm type. The spec's grep for `_INSTRUCTION|VALID_INSTRUCTION|NEXT_INSTRUCTION|X86_` finds 0 matches.
+- `disasm-pp/src/disasm.cpp`: `Decode` over the public `InitDisassembler`/`GetInstruction`/`CloseDisassembler` API.
+  - Its one RAII guard is `DisassemblerCloseGuard`, which holds the only `CloseDisassembler` call.
+  - It decodes from a zero-padded 25-byte copy, so it never reads past the span.
+  - It passes `DISASM_DECODE | DISASM_SUPPRESSERRORS`.
+  - Every `DecodedInstruction` field is copied from `INSTRUCTION`, `INSTRUCTION::X86` or `Operands[]`.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:**
+- x64 and Win32 Debug: zero warnings.
+- A scratch harness (not committed) decoded 18 cases on both architectures through `Decode`, and cross-checked each one against `GetInstruction` with `mhook.cpp`'s flags (`DECODE|DISASSEMBLE|ALIGNOUTPUT`). Length, operand count, operand size, displacement and `OP_IPREL` matched in every case, so dropping `DISASM_DISASSEMBLE` changes no field.
+- Task 03's checks: NOP gives length 1; an empty span gives `BufferTooShort`. Also observed: truncated `B8 01` gives `BufferTooShort`, `06` in x64 gives `InvalidInstruction`, and `0F FF` gives `InvalidInstruction`. No disasm debug assert fired.
+- `git diff -- disasm/` is empty. The format gate reports 11 files clean.
+- **disasm semantics found and documented in the header:** `OP_IPREL` is set on relative branch and call targets too (`jmp rel32`, `call rel32`, `jz rel8`, in x86 as well), not only on x64 `[rip+disp]` operands. `Operands[i].Register == AMD64_REG_RIP` is false for a 32-bit-operand `cmp dword [rip+8], 0`. `mhook.cpp` is unaffected, because it stops at branches before checking `OP_IPREL` and uses the RIP-register test only in its MOV/LEA path.
+
+**Reconciliation note:**
+- 01 *consumed*, using `Expected` in place of `std::expected` (ruling). `Category`, `operand_count`, `operand_size`, `is_relative`, `displacement`, `rip_relative_operand` and `rip_relative_operand_uses_rip` were added as the fields mhook reads today.
+- 02 *consumed*, but the implementation is *superseded by* the public `InitDisassembler`/`GetInstruction`/`CloseDisassembler` API (Phase R). The spec's `X86_*` calls would dereference a NULL `Instruction->Disassembler`. `ModeToDisasmFlags` became `toArchitecture` (`ARCH_X86`/`ARCH_X64`). The "one `X86_CloseInstruction` call site" criterion is met by the one `CloseDisassembler` call site.
+- 03 *consumed* by the scratch harness described above.
 
 ### Story 03.0 - disasm-pp test target and decode-battery tests (⬜ Not started)
 
