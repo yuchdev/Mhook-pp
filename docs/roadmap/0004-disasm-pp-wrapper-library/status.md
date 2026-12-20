@@ -20,9 +20,15 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
   - **Ruling (AskUserQuestion).** A one-condition fix: the analysis branch is skipped for operands longer than 16 bytes (`Operand->Length <= 16 &&`). Only `DataSrc`/`DataDst` bookkeeping is skipped, which neither disasm-pp nor mhook reads.
   - **Verification.** 2,000,000 fuzz inputs (prefix-heavy and uniform, both modes) produce zero asserts afterwards, against 54 per 400,000 before. Test-app parity is unchanged.
   - **Docs.** CLAUDE.md records the always-on asserts and the bar for further disasm changes.
+- **2026-12-20, second disasm fix under the same ruling.** The security re-review of story 03.0 found another always-on assert in the same class: `assert(X86Instruction->Scale > 1)` at `disasm_x86.c:2216`.
+  - It is reachable from a valid 7-byte `call [eax*1+disp32]` (`FF 14 05 ...`), and from any index-only SIB with scale 1, in both modes and in Release. Random fuzzing hits this pattern only about once per 2.5M inputs.
+  - The user's ruling covers fixing disasm asserts that abort on valid input, so the assert is removed (one line, commented); the loop after it handles scale 1. `IndirectCallScaleOneIndexDecodes` is the regression test.
+  - Afterwards the auditor's 13.9M-input structured sweep plus 20M random inputs reached no other assert. The `cpu.c` asserts are unreachable or Release-only.
+  - The disasm diff is now two hunks in `disasm_x86.c`.
 - **2026-12-20, security review of stories 01.0 and 02.0** (PASS_WITH_FOLLOWUP, both findings reproduced and fixed in `disasm-pp/src/disasm.cpp` without touching disasm):
   - **HIGH (CWE-617).** 15 prefix bytes plus a long ModRM/SIB/disp32/imm32 form reached disasm's failure path with `Length >= 25`, and its always-on `assert(Length < 25)` aborted the process.
   - **MEDIUM (CWE-125).** Interleaved REX and legacy prefixes made disasm's misplaced-REX check read one byte past the 25-byte local buffer.
+  - **Residual exposure (for milestone 0005).** `mhook.cpp`'s `DisassembleAndSkip` still hands raw target memory to disasm with no cap, so the 15-prefix abort remains reachable there on hostile or patched prologues until 0005 switches it to `Decode`. The >16-byte operand path is fixed in disasm itself.
   - **Fix.** `Decode` now copies at most 15 caller bytes (`X86_MAX_INSTRUCTION_LEN`, which disasm also enforces) into a 64-byte zero-padded buffer. It reports an instruction needing more than 15 bytes as `InvalidInstruction`. Both inputs are regression tests, and ASan runs are clean.
 - **2026-12-20, Phase R audit (implement-milestone run):** status NEW; no `disasm-pp/` existed. Every story has a README and one spec per task row. Spec defects found against the as-built `disasm` and corrected in place. All are implementation-level and do not change scope:
   - **The wrong disasm entry points.** 02.0/02 (and plan.md's summary) build `Decode` on `X86_InitInstruction`/`X86_GetInstruction`/`X86_CloseInstruction` over a zeroed `_INSTRUCTION`. Those are the x86 backend's dispatch-table functions, not the public API. `X86_GetInstruction` calls `X86_InitInstruction` itself and dereferences `Instruction->Disassembler`, which a zeroed struct leaves NULL. The public, `extern "C"` API is `InitDisassembler`/`GetInstruction`/`CloseDisassembler` (`disasm.h`), the same calls `mhook.cpp`'s `DisassembleAndSkip` makes. `Decode` uses them, and its one RAII guard pairs `InitDisassembler` with `CloseDisassembler`. That is the same narrow init/close guard the plan intends, on the correct pair. The `X86_*` names, `ModeToDisasmFlags`, and the `X86_CloseInstruction` grep criterion are superseded accordingly.
@@ -80,7 +86,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - `disasm-pp/tests/CMakeLists.txt`: `disasm_pp_tests`, linking `disasm-pp GTest::gtest_main GTest::gmock`, at `/W4 /WX`, with the ASan block and `gtest_discover_tests(... DISCOVERY_MODE PRE_TEST)`. `disasm-pp/CMakeLists.txt` adds it only when `MHOOK_BUILD_TESTS` is on.
 - `smoke_test.cpp` (`Smoke.TrueIsTrue`).
 - `expected_test.cpp`: 12 `Expected` cases covering value and error, CTAD, `value()` throwing, `value_or` on lvalue and rvalue, move-only types, `Expected<int,int>`, error conversion, `constexpr` use, and the type aliases.
-- `decode_battery_test.cpp`: 21 cases.
+- `decode_battery_test.cpp`: 20 cases (33 `disasm_pp_tests` cases in all with smoke and Expected; ctest's 37 includes the 4 `mhook_tests`).
   - **Spec cases (a)–(d)**, plus RIP-relative LEA and CMP, the control-flow categories, an x64 prologue, `ud2`, and `fxsave`/`fnstenv`.
   - **Error paths:** empty, truncated, invalid x64 opcode, unknown `Mode`, and never reading past the span.
   - **Robustness:** an opcode sweep and a seeded 20,000-input fuzz.
@@ -104,6 +110,34 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - 03 *consumed*.
 - Plan non-goal "`git diff disasm/` empty" is *superseded by* the user ruling: one guarded condition in `disasm_x86.c`.
 
+**Gate status (2026-12-20):** all three stories ✅.
+- ctest passes 40/40 (36 `disasm_pp_tests` plus 4 `mhook_tests`) in x64 and Win32 Debug, Release and ASan Debug, with no AddressSanitizer report.
+- `mhook-test-app` matches the 0001 baseline in Debug and Release on both architectures.
+- `/verify-task` PASS for every story. `/pr-review`: feature LGTM on stories 01.0/02.0 and on 03.0; security PASS_WITH_FOLLOWUP, all findings fixed.
+- `/link-check` reports 0 problems, and `check_format` 14 files clean.
+- Built and run: x64 and Win32, Debug and Release (Release for the first time in the roadmap). Not exercised: the non-MSVC `-Werror` branch.
+
 ## Milestone 4 - closing summary
 
-Not yet reached. This milestone has not been started.
+**Delivered:**
+- `disasm-pp`, a C++20 static library (`disasmpp::Decode(std::span<const std::byte>, Mode) noexcept` returning `disasmpp::Expected<DecodedInstruction, DecodeError>`) over disasm's public C API. It has one RAII close guard, a 15-byte input cap and a 64-byte padded buffer, and every field is copied from disasm.
+- The in-house `disasmpp::Expected`.
+- `disasm_pp_tests`: 12 `Expected` cases and 23 decode-battery cases, each length citing MASM plus `dumpbin /disasm`, plus an opcode sweep, a seeded fuzz and security regressions.
+
+**Decisions ratified during the run** (all recorded above):
+- An in-house `Expected` instead of `std::expected`, which is C++23-only (user ruling).
+- A minimal disasm patch for asserts that abort on valid input, two of them (user ruling, overriding the empty-`git diff disasm/` non-goal).
+- The public `InitDisassembler`/`GetInstruction`/`CloseDisassembler` API instead of `X86_*`.
+- `DISASM_DECODE|DISASM_SUPPRESSERRORS`.
+- MASM/dumpbin as the reference disassembler.
+- `.clang-format` `LineEnding: DeriveLF`, a gate fix.
+
+**Follow-ups for milestone 0005:**
+- Move `mhook.cpp`'s `DisassembleAndSkip` onto `disasmpp::Decode`. Until then it hands raw target memory to disasm, so the 15-prefix abort stays reachable there.
+- Keep `DisassembleAndSkip`'s hardcoded `+3` displacement offset (the wrapper does not expose the displacement byte position).
+- Branch on `category` before reading `is_rip_relative`, since `OP_IPREL` is also set on branch targets.
+- Optionally make `disasm-pp`'s link to `disasm` `PRIVATE` once `mhook` stops including disasm directly.
+
+**Follow-ups for milestone 0008:**
+- Run `disasm_pp_tests` under ASan in CI.
+- Optionally add the auditor's structured opcode × ModRM × SIB sweep (about 14M inputs, about 4 s) as a long-running job.

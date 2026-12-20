@@ -36,7 +36,7 @@ The public API is two functions in `mhook/include/mhook/mhook.h`: `Mhook_SetHook
 
 See `README.md` (purpose, usage) and `ARCHITECTURE.md` (detailed design) for more.
 
-`disasm/` is Matt Conover's third-party x86/x64 disassembler (C, ~10k lines, mostly tables in `disasm_x86_tables.h`). Treat it as vendored: it is only used by `DisassembleAndSkip` for instruction lengths and RIP-relative detection, so avoid modifying it unless fixing a disassembly bug. It has `assert()` always on (`disasm.c`/`disasm_x86.c` `#undef NDEBUG`), so a reachable assert aborts the host process even in Release. One such path was fixed in milestone 0004 (`disasm_x86.c`, operands longer than 16 bytes). Any further change needs the same justification.
+`disasm/` is Matt Conover's third-party x86/x64 disassembler (C, ~10k lines, mostly tables in `disasm_x86_tables.h`). Treat it as vendored: it is only used by `DisassembleAndSkip` for instruction lengths and RIP-relative detection, so avoid modifying it unless fixing a disassembly bug. It has `assert()` always on (`disasm.c`/`disasm_x86.c` `#undef NDEBUG`), so a reachable assert aborts the host process even in Release. Two such paths were fixed in milestone 0004 (`disasm_x86.c`: operands longer than 16 bytes, and indirect calls through a scale-1 index-only SIB). Another, a run of 15 prefixes, is avoided only by `disasmpp::Decode`'s 15-byte input cap. `mhook.cpp`'s `DisassembleAndSkip` still calls disasm directly on raw target memory, so it remains exposed until milestone 0005 moves it onto `Decode`. Any further change needs the same justification.
 
 ## Licensing
 

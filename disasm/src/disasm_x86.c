@@ -2213,7 +2213,10 @@ HasSpecialExtension:
 
 					assert(tmpScale <= 16);
 					Instruction->CodeBranch.AddressOffset = (U8)tmpScale;
-					assert(X86Instruction->Scale > 1);
+					// MhookPlus fix (milestone 0004): assert(X86Instruction->Scale > 1) removed.
+					// An index-only SIB with scale 1 (call [eax*1+disp32], FF 14 05 ...) is a
+					// valid encoding, and assert() is always on in this file, so it aborted the
+					// process. The loop below handles scale 1 correctly.
 					for (i = 0; i < MAX_CODE_REFERENCE_COUNT; i++) Instruction->CodeBranch.Addresses[i] = (U64)X86Instruction->Displacement + (i * tmpScale);
 					Instruction->CodeBranch.Count = i;
 					Instruction->CodeBranch.IsIndirect = TRUE;
@@ -2299,6 +2302,9 @@ HasSpecialExtension:
 			// the asserts below (Length <= 0xFF, tmpScale <= 16) fire, and assert() is
 			// always on in this file, aborting the process. Only the DataSrc/DataDst
 			// reference bookkeeping is skipped; the decoded instruction is unchanged.
+			// (Side effect: the inner loops below reuse `i`, which ends this operand loop
+			// early; skipping them lets later operands be examined. Instructions with a
+			// >16-byte operand have only that one memory operand, so nothing changes.)
 			else if (Operand->Length <= 16 && Operand->Flags & OP_GLOBAL && 
 				((X86Instruction->HasBaseRegister && !X86Instruction->HasIndexRegister) ||
 				 (!X86Instruction->HasBaseRegister && X86Instruction->HasIndexRegister)))

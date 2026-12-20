@@ -261,8 +261,8 @@ TEST(DecodeBattery, NeverReadsPastTheSpan)
 // Robustness sweep (no reference values): every one-byte opcode and every
 // 0F-escaped two-byte opcode, followed by ModRM 05 (RIP/disp32 form) and zero
 // bytes, in both modes. Decode must return (value or error) without crashing
-// and without tripping a disasm Debug assert. A success must report a length
-// within disasm's 25-byte maximum and within the span.
+// and without tripping one of disasm's always-on asserts. A success must report
+// a length within the 15-byte x86 limit.
 TEST(DecodeBattery, OpcodeSweepNeverCrashes)
 {
     for (const Mode mode : {Mode::X86, Mode::X64}) {
@@ -278,11 +278,66 @@ TEST(DecodeBattery, OpcodeSweepNeverCrashes)
                 const auto result = Decode(asBytes(bytes), mode);
                 if (result.has_value()) {
                     EXPECT_GE(result->length, 1u);
-                    EXPECT_LE(result->length, bytes.size())
+                    EXPECT_LE(result->length, 15u)
                         << "mode " << static_cast<int>(mode) << " escape " << escape << " opcode " << opcode;
                 }
             }
         }
+    }
+}
+
+// Longest legal form: three CS overrides on `mov qword [rsp+disp32], imm32`.
+// dumpbin (ml64): "0000000000000000: 2E 2E 2E 48 C7 84 24 11 22 33 44 55 66 77
+// 88  mov qword ptr cs:[rsp+0000000044332211h],0FFFFFFFF88776655h" -> next
+// instruction at 0x0F, 15 bytes: exactly the input cap. Decoding it from a longer
+// span (followed by a NOP) must give the same 15 bytes.
+TEST(DecodeBattery, X64FifteenByteInstruction)
+{
+    static constexpr std::array<std::uint8_t, 16> kBytes = {
+        0x2E, 0x2E, 0x2E, 0x48, 0xC7, 0x84, 0x24, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x90};
+    const auto exact = Decode(asBytes(kBytes).first(15), Mode::X64);
+    ASSERT_TRUE(exact.has_value());
+    EXPECT_EQ(exact->length, 15u);
+    EXPECT_EQ(exact->displacement, 0x44332211);
+
+    const auto longer = Decode(asBytes(kBytes), Mode::X64);
+    ASSERT_TRUE(longer.has_value());
+    EXPECT_EQ(longer->length, 15u);
+
+    const auto short_by_one = Decode(asBytes(kBytes).first(14), Mode::X64);
+    ASSERT_FALSE(short_by_one.has_value());
+    EXPECT_EQ(short_by_one.error(), DecodeError::BufferTooShort);
+}
+
+// A lone three-byte-opcode escape (0F 38) with nothing after it. Decode pads with
+// zeros, so the result depends on how disasm treats 0F 38 00 ...; either error is
+// acceptable (see DecodeError::InvalidInstruction), but never a value.
+TEST(DecodeBattery, LoneEscapeIsAnError)
+{
+    static constexpr std::array<std::uint8_t, 2> kBytes = {0x0F, 0x38};
+    for (const Mode mode : {Mode::X86, Mode::X64}) {
+        const auto result = Decode(asBytes(kBytes), mode);
+        if (result.has_value()) {
+            ADD_FAILURE() << "0F 38 alone decoded as a " << result->length << "-byte instruction";
+        }
+    }
+}
+
+// Regression (milestone 0004 security re-review): an indirect call through an
+// index-only SIB with scale 1. disasm's always-on assert(Scale > 1) aborted the
+// process; it is removed in disasm_x86.c (status.md, Notes).
+// dumpbin (ml, x86): "00000000: FF 14 05 44 33 22 11  call dword ptr [eax+11223344h]"
+// and (ml64): "0000000000000000: FF 14 05 44 33 22 11  call qword ptr
+// [rax+0000000011223344h]" -> 7 bytes in both modes (dumpbin wraps the 7th byte).
+TEST(DecodeBattery, IndirectCallScaleOneIndexDecodes)
+{
+    static constexpr std::array<std::uint8_t, 7> kBytes = {0xFF, 0x14, 0x05, 0x44, 0x33, 0x22, 0x11};
+    for (const Mode mode : {Mode::X86, Mode::X64}) {
+        const auto result = Decode(asBytes(kBytes), mode);
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(result->length, 7u);
+        EXPECT_EQ(result->category, Category::Call);
+        EXPECT_EQ(result->displacement, 0x11223344);
     }
 }
 
@@ -291,7 +346,8 @@ TEST(DecodeBattery, OpcodeSweepNeverCrashes)
 // assert (tmpScale <= 16) for these >16-byte memory operands and abort the
 // process; disasm_x86.c now skips that bookkeeping (status.md, Notes).
 // dumpbin (ml64): "0000000000000000: 0F AE 44 24 20  fxsave [rsp+20h]" -> 5 bytes;
-// "0000000000000005: D9 B5 00 01 00 00  fnstenv [rbp+...100h]" -> 6 bytes.
+// "0000000000000005: D9 B5 00 01 00 00  fnstenv [rbp+0000000000000100h]" -> 6
+// bytes (in x86 mode the same bytes are fnstenv [ebp+100h], also 6 bytes).
 TEST(DecodeBattery, LargeMemoryOperandStateSavesDecode)
 {
     static constexpr std::array<std::uint8_t, 5> kFxsave = {0x0F, 0xAE, 0x44, 0x24, 0x20};
@@ -334,7 +390,8 @@ TEST(DecodeBattery, LongPrefixRunIsRejectedNotAborted)
 // operand-size prefixes (40 66 x12, then 40; 25 bytes). disasm's misplaced-REX
 // check peeks one byte ahead without counting it, which used to read past the
 // end of Decode's 25-byte local buffer (ASan stack-buffer-overflow). The input
-// is now capped at 15 bytes inside a 64-byte padded buffer.
+// is now capped at 15 bytes inside a 64-byte padded buffer. The test asserts
+// only on success; the over-read itself is detected by running under ASan.
 TEST(DecodeBattery, InterleavedRexPrefixesStayInBounds)
 {
     std::array<std::uint8_t, 25> bytes {};
@@ -355,7 +412,7 @@ TEST(DecodeBattery, InterleavedRexPrefixesStayInBounds)
 // Decode must always return (never abort, assert or read out of bounds; run
 // this under MHOOK_ENABLE_ASAN to check the last), and any success must lie
 // within the span and the 15-byte x86 limit. The seed is fixed so a failure
-// reproduces; the failing input is printed.
+// reproduces; the failing iteration number is printed.
 TEST(DecodeBattery, SeededFuzzNeverAbortsOrOverreads)
 {
     static constexpr std::array<std::uint8_t, 27> kPrefixes = {0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x66, 0x67, 0xF0,

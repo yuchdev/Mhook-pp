@@ -20,10 +20,10 @@
 
 #pragma once
 
-// disasm-pp: a C++20 calling surface over the vendored, frozen disasm C
+// disasm-pp: a C++20 calling surface over the vendored disasm C
 // library (milestone 0004). Every byte of decoding happens inside disasm's
-// unmodified C code; this header exposes none of disasm's own types, macros or
-// headers.
+// own C code (unmodified except two milestone 0004 assert fixes); this header exposes none of disasm's own types,
+// macros or headers.
 
 #include <cstddef>
 #include <cstdint>
@@ -114,7 +114,7 @@ struct DecodedInstruction
 
 /**
  * @brief Decodes exactly one instruction starting at code[0], using disasm's
- *        unmodified C decoder.
+ *        C decoder.
  *
  * Reads at most min(code.size(), 15) bytes of @p code (15 is the x86
  * architectural instruction-length limit) and never reads past the end of the
@@ -122,8 +122,10 @@ struct DecodedInstruction
  * decodes. An instruction that runs past the end of a span shorter than 15
  * bytes is reported as BufferTooShort; one that needs more than 15 bytes is
  * InvalidInstruction. The cap also keeps disasm away from an always-on
- * assert(), which aborts the process, on long prefix runs. Addresses disasm derives (branch targets) are computed
- * relative to code.data(), as if the bytes were executing in place.
+ * assert() that aborts the process on long prefix runs.
+ *
+ * Addresses disasm derives (branch targets) are computed relative to
+ * code.data(), as if the bytes were executing in place.
  *
  * Reentrant and thread-safe: every call uses its own disasm state on the
  * stack, and disasm's opcode tables are read-only. Never throws and never

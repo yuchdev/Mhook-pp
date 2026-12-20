@@ -171,7 +171,7 @@ to check.
 
 ## Vendored `disasm/` exclusion
 
-All of `disasm/` is vendored and frozen in its entirety. This covers every file
+All of `disasm/` is vendored and frozen in its entirety (two decoder assert fixes in milestone 0004 are the only source edits; style is never applied to it). This covers every file
 under `disasm/src/` and `disasm/include/disasm/`, not just the
 `disasm_x86_tables.h` data tables. Under the project's "wrap, don't rewrite"
 architecture (milestone 0004), no style or tidy pass may change or flag it. It
