@@ -795,26 +795,33 @@ constexpr disasmpp::Mode cDecodeMode = disasmpp::Mode::X64;
 }
 #endif
 
-/// Number of bytes at @p target that Mhook_SetHook lets disassembleAndSkip
-/// read (ruling D9): cMaxCodeBytes, cut short at the end of the memory region
-/// that contains @p target. disasmpp::Decode copies up to 15 bytes of its input
-/// eagerly, even for a 1-byte instruction, so an unclamped span over a target
-/// near the end of its region could read into the next, possibly unmapped,
-/// page. If the query fails, cMaxCodeBytes is used, as the ruling specifies.
-[[nodiscard]] std::size_t decodableCodeSize(mhook::IWin32Api& api, const std::byte* target) noexcept
-{
-    MEMORY_BASIC_INFORMATION mbi {};
-    if (api.virtualQuery(target, &mbi, sizeof(mbi)) == 0) {
-        return mhook::detail::cMaxCodeBytes;
-    }
-    const std::byte* const region_end = static_cast<const std::byte*>(mbi.BaseAddress) + mbi.RegionSize;
-    if (region_end <= target) {
-        return 0;  // not reachable for a successful query; read nothing rather than guess
-    }
-    return (std::min)(mhook::detail::cMaxCodeBytes, static_cast<std::size_t>(region_end - target));
-}
-
 }  // namespace
+
+//=========================================================================
+// Internal function; see mhook_internal.h.
+//=========================================================================
+std::size_t mhook::detail::decodableCodeSize(IWin32Api& api, const std::byte* target) noexcept
+{
+    std::size_t readable = 0;
+    const std::byte* cursor = target;
+    while (readable < cMaxCodeBytes) {
+        MEMORY_BASIC_INFORMATION mbi {};
+        if (api.virtualQuery(cursor, &mbi, sizeof(mbi)) == 0) {
+            if (cursor == target) {
+                return cMaxCodeBytes;  // no information at all: the original unclamped read (D9)
+            }
+            break;
+        }
+        const bool is_readable = mbi.State == MEM_COMMIT && (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) == 0;
+        const std::byte* const region_end = static_cast<const std::byte*>(mbi.BaseAddress) + mbi.RegionSize;
+        if (!is_readable || region_end <= cursor) {
+            break;
+        }
+        readable += static_cast<std::size_t>(region_end - cursor);
+        cursor = region_end;
+    }
+    return (std::min)(readable, cMaxCodeBytes);
+}
 
 //=========================================================================
 // Internal function; see mhook_internal.h.
@@ -921,7 +928,7 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
     // figure out the length of the overwrite zone; decode at most cMaxCodeBytes,
     // and never past the end of the target's memory region (decodableCodeSize)
     const auto* const target = static_cast<const std::byte*>(pSystemFunction);
-    const std::span<const std::byte> target_code {target, decodableCodeSize(api, target)};
+    const std::span<const std::byte> target_code {target, mhook::detail::decodableCodeSize(api, target)};
     PatchData patchdata;
     const std::optional<std::size_t> overwrite_size =
         mhook::detail::disassembleAndSkip(target_code, MHOOK_JMPSIZE, patchdata);

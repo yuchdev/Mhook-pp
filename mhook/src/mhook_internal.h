@@ -38,6 +38,8 @@
 #include <span>
 #include <type_traits>
 
+#include <mhook/win32_api.h>
+
 namespace mhook::detail
 {
 
@@ -327,6 +329,29 @@ struct PatchData
 [[nodiscard]] std::optional<std::size_t> disassembleAndSkip(std::span<const std::byte> code,
                                                             std::size_t min_bytes,
                                                             PatchData& patch_data) noexcept;
+
+/**
+ * @brief How many bytes at @p target Mhook_SetHook lets disassembleAndSkip()
+ *        read (ruling D9).
+ *
+ * disasmpp::Decode copies up to 15 bytes of its input eagerly, even for a
+ * 1-byte instruction, so an unclamped span over a target near the end of its
+ * memory could read into the next, possibly unmapped, page. This walks the
+ * VirtualQuery regions from @p target onwards and adds up the readable ones
+ * (MEM_COMMIT, not PAGE_NOACCESS or PAGE_GUARD) until cMaxCodeBytes is
+ * reached, so code that straddles two adjacent committed regions (for example
+ * pages with different protections) is still fully decodable.
+ *
+ * @param api    Seam through which VirtualQuery is called.
+ * @param target First byte of the code to be decoded.
+ * @return cMaxCodeBytes if the very first query fails (no information: the
+ *         original unclamped behaviour); otherwise the readable byte count
+ *         from @p target, at most cMaxCodeBytes, 0 if @p target itself is not
+ *         readable (the hook then fails cleanly instead of faulting).
+ *
+ * Thread safety: stateless apart from the calls into @p api.
+ */
+[[nodiscard]] std::size_t decodableCodeSize(IWin32Api& api, const std::byte* target) noexcept;
 
 /**
  * @brief Re-targets the RIP-relative displacements recorded by

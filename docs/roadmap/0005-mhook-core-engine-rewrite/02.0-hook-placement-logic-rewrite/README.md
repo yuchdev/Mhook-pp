@@ -1,7 +1,7 @@
 # Story 02.0 - Hook placement logic rewrite
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete (2026-12-21)
 **Depends on:** Story 01.0 (needs the new byte-buffer/address types before the placement logic that reads/writes them can be rewritten) and [milestone 0004](/docs/roadmap/0004-disasm-pp-wrapper-library/plan.md) (needs `disasm-pp`, the new C++20 wrapper target, to call instead of the old C disasm functions)
 
 ## Scope
@@ -12,10 +12,10 @@ This story rewrites the three functions `ARCHITECTURE.md` §4 describes as `Mhoo
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Rewrite SkipJumps in C++20](01-rewrite-skipjumps-cxx20.md) | ⬜ Not started | 02 |
-| 02 | [Rewrite DisassembleAndSkip using the new disasm API](02-rewrite-disassembleandskip-using-new-disasm-api.md) | ⬜ Not started | 03 |
-| 03 | [Rewrite FixupIPRelativeAddressing](03-rewrite-fixupiprelativeaddressing.md) | ⬜ Not started | 04 |
-| 04 | [Tests](04-tests.md) | ⬜ Not started | - |
+| 01 | [Rewrite SkipJumps in C++20](01-rewrite-skipjumps-cxx20.md) | ✅ Complete | 02 |
+| 02 | [Rewrite DisassembleAndSkip using the new disasm API](02-rewrite-disassembleandskip-using-new-disasm-api.md) | ✅ Complete | 03 |
+| 03 | [Rewrite FixupIPRelativeAddressing](03-rewrite-fixupiprelativeaddressing.md) | ✅ Complete | 04 |
+| 04 | [Tests](04-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

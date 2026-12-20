@@ -5,7 +5,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
 | 01.0 | Global state and trampoline data structures | ✅ Complete | ✅ |
-| 02.0 | Hook placement logic rewrite | ⬜ Not started | ⬜ |
+| 02.0 | Hook placement logic rewrite | ✅ Complete | ✅ |
 | 03.0 | Trampoline memory management rewrite | ⬜ Not started | ⬜ |
 | 04.0 | Thread-safety rewrite using the Win32 API seam | ⬜ Not started | ⬜ |
 
@@ -63,11 +63,35 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - A security-auditor LOW finding goes to story 02.0: add a bound check that the copied prologue plus the emitted jump fit in `cMaxCodeBytes`. The 14-byte long-jump form would need 33 bytes, one over, and is reachable only if `TrampolineAlloc`'s ±2 GB bound is violated. The old code had the same limit.
 - Docs that still say `MHOOKS_TRAMPOLINE`/`g_cs` (`ARCHITECTURE.md`, `CLAUDE.md`, `.claude/agents/*`, `docs/security/README.md`) are updated in one pass at milestone close, since stories 02.0-04.0 rename more.
 
-### Story 02.0 - Hook placement logic rewrite (⬜ Not started)
+### Story 02.0 - Hook placement logic rewrite (✅ 2026-12-21)
 
-**Delivered:** Not yet — see [README.md](02.0-hook-placement-logic-rewrite/README.md) for planned scope.
+**Delivered:**
+- `mhook::detail::skipJumps` (274502e): the same patterns, order and recursion as before (D3). Operands are read with `memcpy`, and there is still no cycle guard; that limitation is now documented.
+- `mhook::detail::disassembleAndSkip(span, min_bytes, PatchData&) -> std::optional<size_t>` (89ea39c), built on `disasmpp::Decode`:
+  - The category is checked before `is_rip_relative`, the `+3` offset is kept, and `PatchData`/`RipInfo` use 64-bit displacements.
+  - `mhook` no longer includes or calls `disasm`. It links `disasm-pp` PUBLIC (D8), and `disasm-pp` now links `disasm` PRIVATE (a 0004 follow-up).
+  - **The 0004 exposure is closed:** the 15-prefix disasm abort that `mhook` could reach now fails the hook cleanly instead.
+- `mhook::detail::fixupIpRelativeAddressing(span, offset, PatchData)` (db94a5b): writes the same disp32 bits using unsigned arithmetic (D10), and is a no-op on x86.
+- `mhook::detail::decodableCodeSize` (D9, review follow-up): limits the decoded span to readable memory, walking adjacent committed regions so code that straddles two regions still decodes. It falls back to `cMaxCodeBytes` if the first query fails.
 
-**Tests / gate:** Not yet — see the story's final `04-tests.md` task.
+**Tests / gate:**
+- `mhook/tests/hook_placement_tests.cpp` (7c34512) has 43 tests on x64 and 33 on Win32.
+- A throwaway differential test ran a verbatim copy of the old `DisassembleAndSkip` against the new one on 320,643 inputs per arch (the 0004 battery, hand-made RIP cases, and 300k seeded random inputs), at min 5 and at min 32. It found 0 mismatches. The old code aborted on 2 inputs on x64 and 1 on Win32; the new code rejects those inputs cleanly. A throwaway check of `skipJumps` against the old function matched in 10 cases on x64 and 15 on Win32.
+- ctest passes 93/93 on x64 and 83/83 on Win32 in Debug, Release and ASan. Test-app parity holds in Debug and Release, and the format gate is clean.
+- Reviews: feature-reviewer LGTM, security-auditor PASS (LOW findings only, all pre-existing).
+
+**Reconciliation note:** Every task was consumed, with these amendments:
+- Task 01: as-built pad semantics (D3).
+- Task 02: camelCase names, the CMake link changes (D8), and the span clamp (D9).
+- Task 03: unsigned arithmetic (D10).
+- Task 04: corrected pad expectations; the `cMaxRips` test uses `min_bytes` 32; the `codeUntouched` test is not applicable (D14).
+
+**Follow-ups:**
+- `decodableCodeSize` tests need a scriptable fake `virtualQuery`, which story 03.0 adds; the tests go in 03.0/03.
+- Hardening candidates for 0006 or later (pre-existing, kept by D3):
+  - a cycle or depth guard in `skipJumps`;
+  - derive the RIP disp32 offset from the decoder instead of the hardcoded `+3`, which is wrong if a legacy prefix precedes REX;
+  - check that the copied prologue plus the emitted jump fit in `cMaxCodeBytes`. Only the 14-byte long-jump form can overflow, and only if `TrampolineAlloc`'s window is broken.
 
 ### Story 03.0 - Trampoline memory management rewrite (⬜ Not started)
 
