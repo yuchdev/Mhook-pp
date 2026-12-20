@@ -1,7 +1,7 @@
 # Story 02.0 - Implement the C++20 wrapper surface
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 01.0 (needs the `disasm-pp` target already scaffolded and linking against `disasm`)
 
 ## Scope
@@ -12,9 +12,9 @@ This story designs and implements `disasmpp::Decode`, the wrapper's entire publi
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Design C++20 decode result and error types](01-design-cxx20-decode-result-and-error-types.md) | ⬜ Not started | 02 |
-| 02 | [Implement wrapper over disasm C ABI](02-implement-wrapper-over-disasm-c-abi.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Design C++20 decode result and error types](01-design-cxx20-decode-result-and-error-types.md) | ✅ Complete | 02 |
+| 02 | [Implement wrapper over disasm C ABI](02-implement-wrapper-over-disasm-c-abi.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

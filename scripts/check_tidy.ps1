@@ -40,12 +40,14 @@ Set-Location (git rev-parse --show-toplevel)
 
 # --- Analysed product directories -------------------------------------------
 # Later milestones append theirs here (disasm-pp/ in 0004, test dirs, ...).
-$productDirs = @('mhook', 'mhook-test-app')
+$productDirs = @('mhook', 'mhook-test-app', 'disasm-pp')
 
 # --- Exclusions (the only place they live in this script) -------------------
-# disasm/: vendored and frozen in its entirety; never analysed.
+# disasm/ is vendored; test targets are not enabled in the compile database.
 $excludes = @(
     ':(exclude)disasm/**'
+    ':(exclude)mhook/tests/**'
+    ':(exclude)disasm-pp/tests/**'
 )
 
 $buildDir = 'build-tidy'

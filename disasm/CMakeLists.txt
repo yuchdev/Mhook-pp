@@ -7,10 +7,10 @@ add_library(${TARGET} ${SOURCES})
 
 target_include_directories(${TARGET} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
-# Warnings as errors (milestone 0002). disasm is vendored and frozen (no source
-# edits), so the warning classes its code triggers at /W4 today are disabled for
-# this target only; any other warning still fails the build. See
-# docs/roadmap/0002-cxx20-toolchain-baseline/status.md (disasm /W4 /WX ruling).
+# Warnings as errors (milestone 0002). disasm is vendored and frozen (source
+# edits only for decoder bugs; two so far, milestone 0004), so the warning
+# classes its code triggers at /W4 today are disabled for this target only;
+# any other warning still fails the build. See docs/roadmap/0002-cxx20-toolchain-baseline/status.md (disasm /W4 /WX ruling).
 if (MSVC)
   target_compile_options(${TARGET} PRIVATE /W4 /WX
     /wd4100  # unreferenced formal parameter

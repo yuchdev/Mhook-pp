@@ -1,7 +1,7 @@
 # 02 - Wire disasm-pp CMakeLists and root registration
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

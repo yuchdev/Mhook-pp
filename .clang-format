@@ -61,7 +61,6 @@ ConstructorInitializerAllOnOneLineOrOnePerLine: false
 ConstructorInitializerIndentWidth: 4
 ContinuationIndentWidth: 4
 Cpp11BracedListStyle: true
-DeriveLineEnding: false
 DerivePointerAlignment: false
 DisableFormat: false
 ExperimentalAutoDetectBinPacking: false
@@ -181,7 +180,10 @@ StatementMacros:
   - Q_UNUSED
   - QT_REQUIRE_VERSION
 TabWidth: 8
-UseCRLF: false
+# Accept the working copy's own line endings (LF by default). With
+# core.autocrlf=true a checkout writes CRLF while the committed blob is LF,
+# so a fixed LF style would fail every freshly checked-out file.
+LineEnding: DeriveLF
 UseTab: Never
 WhitespaceSensitiveMacros:
   - STRINGIZE

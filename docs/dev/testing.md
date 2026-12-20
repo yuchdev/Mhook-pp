@@ -72,20 +72,36 @@ cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-Expect three passing tests today, all from `mhook_tests`:
+The suite has two test binaries. Each registers one ctest entry per `TEST`.
+
+`mhook_tests` (`mhook/tests/`):
 
 - `Smoke.TrueIsTrue`, a placeholder proving the harness runs end to end;
 - `SuspendOtherThreadsMock.RetriesUntilIpLeavesCollidingRegion` and
   `SuspendOtherThreadsMock.GivesUpAfterThreeRetries`, which drive
   `mhook.cpp`'s thread-suspension retry logic through a fake Win32 API (see
   "Mocking the Win32 API" below). Each retry sleeps a real 100 ms, so these
-  take a few hundred milliseconds.
+  take a few hundred milliseconds;
+- `Win32Api.StaticTeardown`, checking that the default Win32 adapter survives static
+  teardown.
 
-Real regression tests are added alongside the mhook core engine rewrite
-(milestone 0005 onward).
-`disasm` itself has no test target here — it is tested only transitively,
-through `disasm_pp_tests` once the `disasm-pp` wrapper target exists
-(milestone 0004).
+`disasm_pp_tests` (`disasm-pp/tests/`):
+
+- `Expected.*`: the in-house `disasmpp::Expected` (the C++20 stand-in for
+  `std::expected`).
+- `DecodeBattery.*`: the decode-correctness battery for `disasmpp::Decode`,
+  and through it for the vendored `disasm` decoder, which has no test target
+  of its own.
+  - Every expected length cites an independent reference disassembler:
+    MASM `ml`/`ml64` plus `dumpbin /disasm`.
+  - The battery also covers the error paths (empty, truncated, invalid,
+    over-long), a sweep of every one-byte and `0F xx` opcode, and a seeded
+    20,000-input fuzz.
+  - The two security regressions for the input cap are included.
+  - Run it under `MHOOK_ENABLE_ASAN` to check for out-of-bounds reads.
+
+Real `mhook` regression tests arrive with the core engine rewrite (milestone
+0005 onward).
 
 `mhook/tests/CMakeLists.txt` defines `mhook_tests` and is added by
 `mhook/CMakeLists.txt` only when `MHOOK_BUILD_TESTS=ON`. Its cases are
