@@ -50,21 +50,38 @@ BOOL FakeWin32Api::fillEntry(size_t index, LPTHREADENTRY32 entry)
         return FALSE;
     }
     entry->cntUsage = 0;
-    entry->th32ThreadID = _threads[index].thread_id;
-    entry->th32OwnerProcessID = GetCurrentProcessId();
+    const DWORD thread_id = _threads[index].thread_id;
+    auto owner = _owner_process.find(thread_id);
+    entry->th32ThreadID = thread_id;
+    entry->th32OwnerProcessID = owner == _owner_process.end() ? GetCurrentProcessId() : owner->second;
     entry->tpBasePri = THREAD_PRIORITY_NORMAL;
     entry->tpDeltaPri = 0;
     entry->dwFlags = 0;
     return TRUE;
 }
 
+size_t FakeWin32Api::nextVisible(size_t index, int pass) const
+{
+    for (; index < _threads.size(); ++index) {
+        auto hidden = _first_visible_pass.find(_threads[index].thread_id);
+        if (hidden == _first_visible_pass.end() || pass >= hidden->second) {
+            break;
+        }
+    }
+    return index;
+}
+
 HANDLE FakeWin32Api::createToolhelp32Snapshot(DWORD /*flags*/, DWORD /*process_id*/)
 {
+    if (_fail_snapshot) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        return INVALID_HANDLE_VALUE;
+    }
     HANDLE snapshot = newOwnedHandle();
     if (snapshot == nullptr) {
         return INVALID_HANDLE_VALUE;  // CreateToolhelp32Snapshot's failure value
     }
-    _snapshot_cursor[snapshot] = 0;
+    _snapshot_cursor[snapshot] = SnapshotCursor {};
     return snapshot;
 }
 
@@ -75,8 +92,10 @@ BOOL FakeWin32Api::thread32First(HANDLE snapshot, LPTHREADENTRY32 entry)
         SetLastError(ERROR_INVALID_HANDLE);
         return FALSE;
     }
-    it->second = 0;
-    return fillEntry(0, entry);
+    SnapshotCursor& cursor = it->second;
+    ++cursor.pass;
+    cursor.index = nextVisible(0, cursor.pass);
+    return fillEntry(cursor.index, entry);
 }
 
 BOOL FakeWin32Api::thread32Next(HANDLE snapshot, LPTHREADENTRY32 entry)
@@ -86,15 +105,20 @@ BOOL FakeWin32Api::thread32Next(HANDLE snapshot, LPTHREADENTRY32 entry)
         SetLastError(ERROR_INVALID_HANDLE);
         return FALSE;
     }
-    size_t& cursor = it->second;
-    if (cursor < _threads.size()) {
-        ++cursor;
+    SnapshotCursor& cursor = it->second;
+    if (cursor.index < _threads.size()) {
+        cursor.index = nextVisible(cursor.index + 1, cursor.pass);
     }
-    return fillEntry(cursor, entry);
+    return fillEntry(cursor.index, entry);
 }
 
 HANDLE FakeWin32Api::openThread(DWORD /*access*/, BOOL /*inherit_handle*/, DWORD thread_id)
 {
+    ++_open_calls[thread_id];
+    if (_fail_open.contains(thread_id)) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        return nullptr;
+    }
     for (size_t i = 0; i < _threads.size(); ++i) {
         if (_threads[i].thread_id == thread_id) {
             HANDLE thread = newOwnedHandle();
@@ -117,6 +141,10 @@ DWORD FakeWin32Api::suspendThread(HANDLE thread)
         return static_cast<DWORD>(-1);
     }
     ++_suspend_calls[fake->thread_id];
+    if (_fail_suspend.contains(fake->thread_id)) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        return static_cast<DWORD>(-1);
+    }
     return static_cast<DWORD>(_suspend_count[fake->thread_id]++);  // previous count
 }
 
@@ -247,6 +275,16 @@ int FakeWin32Api::suspendCallCount(DWORD thread_id) const
 int FakeWin32Api::getThreadContextCallCount(DWORD thread_id) const
 {
     return countFor(_get_context_calls, thread_id);
+}
+
+int FakeWin32Api::openThreadCallCount(DWORD thread_id) const
+{
+    return countFor(_open_calls, thread_id);
+}
+
+int FakeWin32Api::suspendCount(DWORD thread_id) const
+{
+    return countFor(_suspend_count, thread_id);
 }
 
 }  // namespace mhook::test

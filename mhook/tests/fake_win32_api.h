@@ -6,6 +6,7 @@
 #include <deque>
 #include <span>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <mhook/win32_api.h>
@@ -17,12 +18,22 @@ namespace mhook::test
  * @brief In-memory IWin32Api test double for mhook.cpp's thread-suspension
  *        and trampoline-memory logic.
  *
- * Models a fixed set of fake threads, each owned by the current process.
- * Every getThreadContext() call on a thread reports the next instruction
- * pointer of that thread's scripted @ref FakeThread::ip_sequence, so a test
- * can hold a thread's IP inside a "colliding" range for a chosen number of
+ * Models a fixed set of fake threads, each owned by the current process
+ * (th32OwnerProcessID is the real GetCurrentProcessId(), because the code under
+ * test compares it with a direct GetCurrentProcessId() call). Every
+ * getThreadContext() call on a thread reports the next instruction pointer of
+ * that thread's scripted @ref FakeThread::ip_sequence, so a test can hold a
+ * thread's IP inside a "colliding" range for a chosen number of
  * SuspendOneThread retries and then move it out. sleep() only records its
- * argument, so a retry costs no real time.
+ * argument, so a retry costs no real time. suspendThread()/resumeThread() only
+ * update a per-thread counter; no real thread is ever suspended.
+ *
+ * Opt-in extras (all off by default, so a fake that never calls them behaves
+ * exactly as described above): failSnapshot(), failOpenThreadFor() and
+ * failSuspendThreadFor() inject Win32 failures; setOwnerProcessFor() reports a
+ * thread as owned by another process; hideThreadBeforePass() keeps a thread out
+ * of the first Thread32First/Next walks of a snapshot, modelling a thread that
+ * appears between suspendOtherThreads' counting and suspending passes.
  *
  * Handles: createToolhelp32Snapshot() and openThread() return real, unnamed
  * event handles created by the fake. The code under test closes them with the
@@ -88,8 +99,9 @@ public:
     };
 
     /// @param threads Threads the fake process contains, in enumeration order.
-    ///        Their ids must differ from the calling thread's id, which mhook
-    ///        skips.
+    ///        Use ids that are not real thread ids (real ones are multiples of
+    ///        4) unless a test means to list the calling thread itself, by
+    ///        passing GetCurrentThreadId(), to check that mhook skips it.
     explicit FakeWin32Api(std::vector<FakeThread> threads);
 
     HANDLE createToolhelp32Snapshot(DWORD flags, DWORD process_id) override;
@@ -118,6 +130,30 @@ public:
     int sleepCallCount() const { return static_cast<int>(_sleep_durations.size()); }
     /// @brief The argument of every sleep() call, in call order.
     const std::vector<DWORD>& sleepDurations() const { return _sleep_durations; }
+    /// @brief Number of openThread() calls for @p thread_id, failed ones included.
+    int openThreadCallCount(DWORD thread_id) const;
+    /// @brief Net suspend count of @p thread_id: successful suspendThread()
+    ///        calls minus resumeThread() calls that decremented it (never below 0).
+    int suspendCount(DWORD thread_id) const;
+
+    /// @brief Makes every later createToolhelp32Snapshot() call fail with
+    ///        INVALID_HANDLE_VALUE (ERROR_ACCESS_DENIED); no handle is created.
+    void failSnapshot() { _fail_snapshot = true; }
+    /// @brief Makes every openThread() call for @p thread_id fail with NULL
+    ///        (ERROR_ACCESS_DENIED). The call is still counted.
+    void failOpenThreadFor(DWORD thread_id) { _fail_open.insert(thread_id); }
+    /// @brief Makes every suspendThread() call on @p thread_id's handles fail with
+    ///        (DWORD)-1 (ERROR_ACCESS_DENIED), leaving its suspend count
+    ///        unchanged. The call is still counted.
+    void failSuspendThreadFor(DWORD thread_id) { _fail_suspend.insert(thread_id); }
+    /// @brief Reports @p owner_process_id, instead of the current process id, as
+    ///        @p thread_id's th32OwnerProcessID.
+    void setOwnerProcessFor(DWORD thread_id, DWORD owner_process_id) { _owner_process[thread_id] = owner_process_id; }
+    /// @brief Hides @p thread_id from a snapshot's walks before its
+    ///        @p first_pass-th one (1-based; each thread32First() call starts a
+    ///        walk). With 2, the thread is missing from suspendOtherThreads'
+    ///        counting pass but present in its suspending pass.
+    void hideThreadBeforePass(DWORD thread_id, int first_pass) { _first_visible_pass[thread_id] = first_pass; }
 
     /// @brief Adds a region to the scripted address space. Regions must not
     ///        overlap; the first one containing a queried address wins.
@@ -137,18 +173,35 @@ private:
     FakeThread* threadFor(HANDLE thread);
     /// Fills @p entry with thread @p index; FALSE (ERROR_NO_MORE_FILES) past the end.
     BOOL fillEntry(size_t index, LPTHREADENTRY32 entry);
+    /// Index of the first thread at or after @p index visible in walk @p pass,
+    /// or _threads.size() if there is none.
+    size_t nextVisible(size_t index, int pass) const;
+
+    /// Position of one snapshot's current walk.
+    struct SnapshotCursor
+    {
+        size_t index = 0;  ///< thread the walk is on (_threads.size() at the end)
+        int pass = 0;  ///< 1-based number of the current walk (thread32First calls)
+    };
     /// Creates a real, unnamed event handle; ownership passes to the caller.
     static HANDLE newOwnedHandle();
 
     std::vector<FakeThread> _threads;
     std::unordered_map<HANDLE, size_t> _handle_to_thread_index;
-    std::unordered_map<HANDLE, size_t> _snapshot_cursor;
+    std::unordered_map<HANDLE, SnapshotCursor> _snapshot_cursor;
     std::unordered_map<DWORD, size_t> _ip_sequence_position;
     std::unordered_map<DWORD, int> _suspend_count;
     std::unordered_map<DWORD, int> _resume_calls;
     std::unordered_map<DWORD, int> _suspend_calls;
     std::unordered_map<DWORD, int> _get_context_calls;
     std::vector<DWORD> _sleep_durations;
+    std::unordered_map<DWORD, int> _open_calls;
+
+    bool _fail_snapshot = false;
+    std::unordered_set<DWORD> _fail_open;
+    std::unordered_set<DWORD> _fail_suspend;
+    std::unordered_map<DWORD, DWORD> _owner_process;
+    std::unordered_map<DWORD, int> _first_visible_pass;
 
     std::vector<FakeRegion> _regions;
     std::deque<std::span<std::byte>> _allocations;

@@ -3,7 +3,7 @@ set(TARGET mhook_tests)
 add_executable(${TARGET}
   smoke_test.cpp
   fake_win32_api.cpp
-  suspend_other_threads_mock_test.cpp
+  thread_safety_tests.cpp
   trampoline_struct_tests.cpp
   hook_placement_tests.cpp
   trampoline_alloc_tests.cpp
