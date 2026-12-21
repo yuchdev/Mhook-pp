@@ -8,7 +8,7 @@ You are the architect for MhookPlus. MhookPlus is a Windows-only (x86/x64) in-pr
 ### Domain model to keep in mind
 
 **Subsystems**
-- `mhook/include/mhook/mhook.h` holds the entire public API: `BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` and `BOOL Mhook_Unhook(PVOID *ppHookedFunction)`. It also defines `_M_IX86_X64`.
+- `mhook/include/mhook/mhook.h` holds the entire public API: `BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` and `BOOL Mhook_Unhook(PVOID *ppHookedFunction)`. Both are declared `extern "C"` (since milestone 0006) and return FALSE on null arguments.
 - `mhook/src/mhook.cpp` is the whole engine. Since milestone 0005 everything except the two API functions lives in `namespace mhook::detail` (private header `mhook/src/mhook_internal.h`, included by the unit tests), apart from the file-local `EmitJump`:
   - jump following (`skipJumps`)
   - prologue measurement (`disassembleAndSkip`)

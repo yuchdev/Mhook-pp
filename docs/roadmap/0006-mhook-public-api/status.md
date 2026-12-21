@@ -4,21 +4,53 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
-| 01.0 | Stable C ABI surface | ⬜ Not started | ⬜ |
+| 01.0 | Stable C ABI surface | ✅ Complete | ✅ 10 new tests (`mhook_header_tests`, incl. a plain-C TU) |
 | 02.0 | C++20 ergonomic wrapper | ⬜ Not started | ⬜ |
 | 03.0 | Integration tests: real in-process hooking through both interfaces | ⬜ Not started | ⬜ |
 
 ## Notes & decisions
 
 - **2026-12-18, roadmap authored:** Milestone scoped and task-decomposed by Claude at the user's request as part of the full MhookPlus C++20 rewrite roadmap. No implementation has started.
+- **2026-12-21, run started:** branch `milestone/0006-mhook-public-api` from master 65caa36 (milestone 0005 merged, plus the review-fix commit ce5a048). The Phase R audit found every story folder, README and task spec present, so no spec gaps needed authoring. The decisions below were taken before any code changed.
+- **D1 (user ruling, 2026-12-21): the wrapper's result type is `mhook::Expected`, not `std::expected`.** `std::expected` is C++23 and the project stays on C++20 (the 0004 ruling). `mhook.hpp` declares `mhook::Expected<T, E>` and `mhook::Unexpected<E>` as aliases of `disasmpp::Expected` and `disasmpp::Unexpected` from `<disasm-pp/expected.hpp>`; `mhook` already links `disasm-pp` PUBLIC. Moving to C++23 later changes only the aliases. This affects the 02.0 specs and README, which name `std::expected`/`std::unexpected`.
+- **D2 (user ruling, 2026-12-21): `mhook.h` gets C linkage and an include guard.** Before this, the header had no `extern "C"` and no include guard, and `mhook.cpp` is C++, so both functions were exported under C++-mangled names and a C program could not link to them. Both declarations are now wrapped in `#ifdef __cplusplus extern "C" {` and the header has `#pragma once`. The signatures and calling convention are unchanged; C++ consumers only recompile, since `mhook` is a static library. A plain-C translation unit that includes `mhook.h` and calls both functions is added to the tests. This is beyond story 01.0's two listed defects and affects `ARCHITECTURE.md` (public API).
+- **D3 (user ruling, 2026-12-21): `Mhook_SetHook` and `Mhook_Unhook` return FALSE on null arguments.** Before this, a null `ppSystemFunction`, `*ppSystemFunction` or `ppHookedFunction` crashed: `skipJumps` read through the null target, and `Mhook_Unhook` dereferenced its argument unconditionally. Both functions now check these up front, plus a null `pHookFunction`, and return FALSE before taking the lock. This is the one deliberate behaviour change in the C functions, and it has regression tests. It affects `ARCHITECTURE.md` §4 and §7.
+- **D4 (task 01.0/02 investigation): `_M_IX86_X64` is removed (Option B).** Its only consumers are the two `#ifdef _M_IX86_X64` presence checks in `mhook/src/mhook.cpp` (in `skipJumps` and `EmitJump`). No code reads the macro's value, and nothing in `disasm/`, `disasm-pp/` or `mhook-test-app/` uses it. Both guards become `#if defined(_M_IX86) || defined(_M_X64)`. The name was also an implementation-reserved identifier (`_M_` prefix).
+- **D5 (spec correction, story 03.0): `Mhook_Unhook` takes the pointer that `Mhook_SetHook` wrote back.** That pointer is the trampoline. `trampolineGet` looks up the trampoline, not the target. The 03.0/01 spec sample passes the target's own address (`hooked = TargetFunction`), which would make `Mhook_Unhook` fail. The test passes `&original` instead, as `mhook-test-app` does.
+- **D6 (spec adjustment, story 01.0/03): the header-typo check is a GoogleTest, not a Python script.** It reads `mhook.h` through a path compiled in by CMake. That runs it under `ctest` with no Python dependency, which the spec allows ("confirm against milestone 0003's as-built CMake test wiring").
+- **D7 (spec choice, story 03.0): integration tests are a separate executable.** It is called `mhook_integration_tests`, and `ctest` labels it `integration`. `mhook_tests` and `disasm_pp_tests` are labelled `unit`.
+- **D8 (spec reading, story 02.0): `mhook::Hook` stores the caller's `PVOID*` slot**, as the spec says. `Mhook_Unhook` writes the original pointer back through that slot, so the slot must outlive the `Hook`; this is documented on the class. The 02.0 wrapper tests hook a local `noinline` test function in `mhook_tests`, as specced. The real-function proof is story 03.0.
 
 ## Task details
 
-### Story 01.0 - Stable C ABI surface (⬜ Not started)
+### Story 01.0 - Stable C ABI surface (✅ 2026-12-21)
 
-**Delivered:** Not yet — see [README.md](01.0-stable-c-abi-surface/README.md) for planned scope.
+**Delivered:**
+- `mhook.h` now has `#pragma once` and an `extern "C"` block (D2). The two signatures are unchanged.
+- `_M_IX86_X64` is removed (D4). The two guards in `mhook.cpp` now test `_M_IX86`/`_M_X64` directly.
+- The `@return` typo is fixed ("TRUE on success, FALSE otherwise").
+- The Doxygen is corrected: `Mhook_Unhook` named the wrong parameter and had no `@return`, and the docs now say what happens to the caller's pointer and to null arguments.
+- `Mhook_SetHook` and `Mhook_Unhook` return FALSE on null arguments before taking the lock (D3).
+- `mhook.h` is clang-formatted (only the whitespace in the licence comment changed, not its text) and is no longer excluded from `scripts/check_format.{sh,ps1}`.
+- `ARCHITECTURE.md` §1, §4 and §7, `docs/dev/testing.md` and the `app-architect` agent files are updated.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:**
+- `mhook/tests/mhook_header_tests.cpp` adds 10 tests:
+  - signature `static_assert`s;
+  - the macro is gone;
+  - the typo is gone (a GoogleTest that reads the header, D6);
+  - five null-input tests;
+  - a test that the null checks never take the lock, run against a held `hookLock()`.
+- `mhook/tests/mhook_c_abi_check.c` compiles `mhook.h` as C (`/TC`) and calls both functions through their C-linkage symbols.
+- ctest passes 164/164 on x64 and 150/150 on Win32, in Debug, Release and ASan.
+- `mhook-test-app` matches the 0001 baseline in Debug and Release on both architectures.
+- The format check is clean (21 files).
+
+**Reconciliation note:**
+- Task 01 was consumed.
+- In task 02, Option B (removing the macro) was chosen; the evidence is in D4.
+- In task 03, the Python typo lint was replaced by a GoogleTest (D6). The per-architecture macro value check does not apply, because the macro was removed; a check that the macro is undefined takes its place.
+- Spec 01 says `TrampolineFree(..., wasUsed=true)`, but the real parameter is `never_used`, and the code correctly passes `false`.
 
 ### Story 02.0 - C++20 ergonomic wrapper (⬜ Not started)
 
