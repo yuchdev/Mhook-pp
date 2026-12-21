@@ -29,10 +29,9 @@ product_dirs=(mhook mhook-test-app disasm-pp)
 #   rewrite milestone that replaces it:
 #     mhook/src/mhook.cpp                           -> 0005 (removed: reformatted at the start of 0005)
 #     mhook/include/mhook/mhook.h                   -> 0006 (removed: reformatted in 0006 story 01.0)
-#     mhook-test-app/src/mhook-test-application.cpp -> 0007 (test app)
+#     mhook-test-app/src/mhook-test-application.cpp -> 0007 (removed: rewritten in 0007 story 02.0)
 excludes=(
     ':(exclude)disasm/**'
-    ':(exclude)mhook-test-app/src/mhook-test-application.cpp'
 )
 
 find_clang_format() {

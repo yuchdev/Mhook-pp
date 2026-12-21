@@ -35,4 +35,4 @@ namespace mhook_test_app
  */
 void runDemo();
 
-} // namespace mhook_test_app
+}  // namespace mhook_test_app

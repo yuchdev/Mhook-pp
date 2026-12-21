@@ -23,14 +23,12 @@
 // every heap allocation, and iostreams would allocate differently and change
 // which calls are printed.
 
-#include <mhook-test-app/demo.h>
-#include <mhook-test-app/native_api.h>
-
-#include <mhook/mhook.hpp>
-
 #include <cstdio>
 #include <cstdlib>
-#include <memory>
+
+#include <mhook-test-app/demo.h>
+#include <mhook-test-app/native_api.h>
+#include <mhook/mhook.hpp>
 
 namespace mhook_test_app
 {
@@ -46,59 +44,51 @@ HookSlot<HeapAllocFn> gTrueHeapAlloc {resolveExport("kernel32", "HeapAlloc")};
 HookSlot<NtCloseFn> gTrueNtClose {resolveExport("ntdll", "NtClose")};
 
 /// @brief Replaces NtOpenProcess while hooked: prints the target PID, then calls the original.
-ULONG WINAPI hookNtOpenProcess(PHANDLE process_handle_, ACCESS_MASK access_mask_, PVOID object_attributes_,
-                               ClientId* client_id_) noexcept
+ULONG WINAPI hookNtOpenProcess(PHANDLE process_handle,
+                               ACCESS_MASK access_mask,
+                               PVOID object_attributes,
+                               ClientId* client_id) noexcept
 {
     // (int): the low 32 bits, as the original demo printed them
-    std::printf("***** Call to open process %d\n", static_cast<int>(client_id_->unique_process));
-    return gTrueNtOpenProcess.function()(process_handle_, access_mask_, object_attributes_, client_id_);
+    std::printf("***** Call to open process %d\n", static_cast<int>(client_id->unique_process));
+    return gTrueNtOpenProcess.function()(process_handle, access_mask, object_attributes, client_id);
 }
 
 /// @brief Replaces SelectObject while hooked: prints its arguments, then calls the original.
-HGDIOBJ WINAPI hookSelectObject(HDC hdc_, HGDIOBJ object_) noexcept
+HGDIOBJ WINAPI hookSelectObject(HDC hdc, HGDIOBJ object) noexcept
 {
-    std::printf("***** Call to SelectObject(0x%p, 0x%p)\n", static_cast<void*>(hdc_), static_cast<void*>(object_));
-    return gTrueSelectObject.function()(hdc_, object_);
+    std::printf("***** Call to SelectObject(0x%p, 0x%p)\n", static_cast<void*>(hdc), static_cast<void*>(object));
+    return gTrueSelectObject.function()(hdc, object);
 }
 
 /// @brief Replaces getaddrinfo while hooked: prints its arguments, then calls the original.
-int WSAAPI hookGetaddrinfo(const char* node_name_, const char* service_name_, const addrinfo* hints_,
-                           addrinfo** result_) noexcept
+int WSAAPI hookGetaddrinfo(const char* node_name,
+                           const char* service_name,
+                           const addrinfo* hints,
+                           addrinfo** result) noexcept
 {
-    std::printf("***** Call to getaddrinfo(0x%p, 0x%p, 0x%p, 0x%p)\n", static_cast<const void*>(node_name_),
-                static_cast<const void*>(service_name_), static_cast<const void*>(hints_),
-                static_cast<void*>(result_));
-    return gTrueGetaddrinfo.function()(node_name_, service_name_, hints_, result_);
+    std::printf("***** Call to getaddrinfo(0x%p, 0x%p, 0x%p, 0x%p)\n",
+                static_cast<const void*>(node_name),
+                static_cast<const void*>(service_name),
+                static_cast<const void*>(hints),
+                static_cast<void*>(result));
+    return gTrueGetaddrinfo.function()(node_name, service_name, hints, result);
 }
 
 /// @brief Replaces HeapAlloc while hooked: prints its arguments, then calls the original.
-LPVOID WINAPI hookHeapAlloc(HANDLE heap_, DWORD flags_, SIZE_T bytes_) noexcept
+LPVOID WINAPI hookHeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes) noexcept
 {
     // the size goes through %p, as the original demo printed it (same width and bits)
-    std::printf("***** Call to HeapAlloc(0x%p, %lu, 0x%p)\n", heap_, flags_, reinterpret_cast<void*>(bytes_));
-    return gTrueHeapAlloc.function()(heap_, flags_, bytes_);
+    std::printf("***** Call to HeapAlloc(0x%p, %lu, 0x%p)\n", heap, flags, reinterpret_cast<void*>(bytes));
+    return gTrueHeapAlloc.function()(heap, flags, bytes);
 }
 
 /// @brief Replaces NtClose while hooked: prints the handle, then calls the original.
-ULONG WINAPI hookNtClose(HANDLE handle_) noexcept
+ULONG WINAPI hookNtClose(HANDLE handle) noexcept
 {
-    std::printf("***** Call to NtClose(0x%p)\n", handle_);
-    return gTrueNtClose.function()(handle_);
+    std::printf("***** Call to NtClose(0x%p)\n", handle);
+    return gTrueNtClose.function()(handle);
 }
-
-/// @brief Closes a process handle opened by openSelfAndReport().
-struct HandleCloser
-{
-    void operator()(HANDLE handle_) const noexcept { ::CloseHandle(handle_); }
-};
-using UniqueHandle = std::unique_ptr<std::remove_pointer_t<HANDLE>, HandleCloser>;
-
-/// @brief Frees a getaddrinfo result list.
-struct AddrinfoDeleter
-{
-    void operator()(addrinfo* list_) const noexcept { ::freeaddrinfo(list_); }
-};
-using UniqueAddrinfo = std::unique_ptr<addrinfo, AddrinfoDeleter>;
 
 /// @brief Opens the current process through OpenProcess (which calls NtOpenProcess) and prints the outcome.
 void openSelfAndReport() noexcept
@@ -157,7 +147,7 @@ void exerciseHeapAlloc() noexcept
     std::free(block);
 }
 
-} // namespace
+}  // namespace
 
 void runDemo()
 {
@@ -193,4 +183,4 @@ void runDemo()
     }
 }
 
-} // namespace mhook_test_app
+}  // namespace mhook_test_app

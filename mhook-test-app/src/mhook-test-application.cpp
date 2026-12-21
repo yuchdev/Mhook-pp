@@ -20,12 +20,38 @@
 
 // mhook-test-app: a demonstration of mhook on real Windows APIs.
 //
-//   mhook-test-app    runs the manual demo (see demo.h)
+//   mhook-test-app          runs the manual demo (see demo.h)
+//   mhook-test-app --e2e    runs the end-to-end self-check (see e2e_self_check.h);
+//                           exit code 0 = pass, nonzero = fail
+//
+// Any other arguments are ignored and run the manual demo, as before --e2e existed.
+
+#include <cstddef>
+
+#include <span>
+#include <string_view>
 
 #include <mhook-test-app/demo.h>
+#include <mhook-test-app/e2e_self_check.h>
 
-int main()
+namespace
 {
+
+constexpr std::string_view cE2eFlag = "--e2e";
+
+/// @brief Whether the first command-line argument is the --e2e flag.
+[[nodiscard]] bool isE2eRequested(std::span<char*> arguments) noexcept
+{
+    return arguments.size() > 1 && arguments[1] != nullptr && std::string_view {arguments[1]} == cE2eFlag;
+}
+
+}  // namespace
+
+int main(int argc, char* argv[])
+{
+    if (isE2eRequested({argv, static_cast<std::size_t>(argc)})) {
+        return static_cast<int>(mhook_test_app::runE2eSelfCheck());
+    }
     mhook_test_app::runDemo();
     return 0;
 }

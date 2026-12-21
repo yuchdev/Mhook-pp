@@ -1,7 +1,7 @@
 # 01 - Add the e2e flag and self-check assertions
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 
