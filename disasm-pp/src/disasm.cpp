@@ -153,7 +153,7 @@ Expected<DecodedInstruction, DecodeError> Decode(std::span<const std::byte> code
     }
     const DisassemblerCloseGuard close_guard(disassembler);
 
-    // Same public entry point as mhook.cpp's DisassembleAndSkip. DISASM_DECODE
+    // Same public entry point the pre-0005 mhook.cpp DisassembleAndSkip used. DISASM_DECODE
     // fills the operand data (OP_IPREL); DISASM_SUPPRESSERRORS keeps disasm
     // from printing anomalies to stdout; no text disassembly is requested.
     const auto virtual_address = static_cast<U64>(reinterpret_cast<std::uintptr_t>(code.data()));

@@ -72,17 +72,48 @@ cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-The suite has two test binaries. Each registers one ctest entry per `TEST`.
+The suite has three GoogleTest binaries: the unit suites `mhook_tests` and
+`disasm_pp_tests`, and `mhook_integration_tests`. Each registers one ctest
+entry per `TEST`. A plain `ctest` runs all of them; see "Unit and integration
+tests" below for running one group.
 
-`mhook_tests` (`mhook/tests/`):
+`mhook_tests` (`mhook/tests/`) calls the `mhook::detail` internals directly:
 
-- `Smoke.TrueIsTrue`, a placeholder proving the harness runs end to end;
-- `SuspendOtherThreadsMock.RetriesUntilIpLeavesCollidingRegion` and
-  `SuspendOtherThreadsMock.GivesUpAfterThreeRetries`, which drive
-  `mhook.cpp`'s thread-suspension retry logic through a fake Win32 API (see
-  "Mocking the Win32 API" below). Each retry sleeps a real 100 ms, so these
-  take a few hundred milliseconds;
-- `Win32Api.StaticTeardown`, checking that the default Win32 adapter survives static
+- `smoke_test.cpp`, a placeholder proving the harness runs end to end;
+- `trampoline_struct_tests.cpp`: the `Trampoline` default state, buffer sizes
+  and zeroed-storage equivalence, the non-convertible `Address<Tag>` types,
+  and `CriticalSection`;
+- `hook_placement_tests.cpp`: `skipJumps`, `disassembleAndSkip` (including the
+  x64 RIP-relative cases and early-stop categories) and
+  `fixupIpRelativeAddressing`;
+- `trampoline_alloc_tests.cpp`: `decodableCodeSize` region clamping,
+  `blockAlloc`'s spiral search, `trampolineAlloc`
+  with the free list (including regression tests for the two free-list bugs
+  fixed in milestone 0005), `trampolineGet` and `trampolineFree`;
+- `thread_safety_tests.cpp`: `suspendOneThread`, `suspendOtherThreads` and
+  `resumeOtherThreads` through the fake Win32 API (see "Mocking the Win32
+  API" below): the retry and give-up paths, failed snapshots, zero threads,
+  failed suspends and resumes in teardown. Retries are driven through
+  `IWin32Api::sleep`, so they cost no real time;
+- `mhook_header_tests.cpp` (milestone 0006): the public header `mhook.h`,
+  covering the unchanged `Mhook_SetHook`/`Mhook_Unhook` signatures, the
+  removed `_M_IX86_X64` macro and a lint for the old Doxygen typo (it reads the
+  header through `MHOOK_PUBLIC_HEADER_PATH`, compiled in by CMake). It also
+  checks that each null input returns `FALSE` without taking the hook lock.
+  Its `CTranslationUnitLinksAndCalls` case calls into `mhook_c_abi_check.c`,
+  a plain-C file compiled into `mhook_tests` that includes `mhook.h` and calls
+  both functions, which proves the C-linkage symbols link;
+- `mhook_wrapper_tests.cpp` (milestone 0006): the C++20 wrapper `mhook.hpp`
+  (`mhook::Hook`, `mhook::SetHook`). Each test hooks its own local `noinline`
+  function through the real `Mhook_SetHook`/`Mhook_Unhook` and checks
+  ownership by behaviour: calls reach the hook while a `Hook` owns it, and the
+  original code (with the caller's pointer restored) once it is destroyed. It
+  covers move construction, move assignment over an owning `Hook`,
+  self-move-assignment, the empty default state and `HookError::SetHookFailed`
+  for null inputs. It includes `mhook_internal.h` only to compute the address
+  `Mhook_Unhook` writes back (`skipJumps` of the target);
+- `Win32Api.StaticTeardown` (`win32_api_teardown_test.cpp`, a separate
+  executable), checking that the default Win32 adapter survives static
   teardown.
 
 `disasm_pp_tests` (`disasm-pp/tests/`):
@@ -100,21 +131,78 @@ The suite has two test binaries. Each registers one ctest entry per `TEST`.
   - The two security regressions for the input cap are included.
   - Run it under `MHOOK_ENABLE_ASAN` to check for out-of-bounds reads.
 
-Real `mhook` regression tests arrive with the core engine rewrite (milestone
-0005 onward).
+`mhook_integration_tests` (`mhook/tests/integration/`, milestone 0006) hooks
+real, running code in the test process through the public API only, with no
+fake Win32 API and no `mhook::detail` call:
 
-`mhook/tests/CMakeLists.txt` defines `mhook_tests` and is added by
-`mhook/CMakeLists.txt` only when `MHOOK_BUILD_TESTS=ON`. Its cases are
-registered one per `TEST` with `gtest_discover_tests(... DISCOVERY_MODE
-PRE_TEST)`: `ctest` lists the binary's tests when it runs, rather than the
-build running the binary after linking. `enable_testing()` is called once,
-in the root `CMakeLists.txt`, and covers every subdirectory added after it.
+- `mhook_c_api_integration_test.cpp`: the raw C ABI.
+  - `InstallsCallsAndRemovesRealHook` hooks a local `noinline` function with
+    `Mhook_SetHook` and calls it once: the hook fires once and reaches the
+    original once through the trampoline. After `Mhook_Unhook(&original)`
+    (the slot `Mhook_SetHook` rewrote), the function runs unhooked again.
+  - `HooksExportedWin32FunctionAndRestoresIt` does the same with
+    `kernel32!GetCurrentProcessId`, called both through its `GetProcAddress`
+    pointer and through the import. While hooked, both calls return a
+    sentinel and the trampoline returns the real process id. After unhooking,
+    every path returns the real id. The hook only intercepts calls from the
+    test thread, and only while the test arms it, because every thread in the
+    process reaches a hooked system function, including mhook's own thread
+    enumeration inside `Mhook_Unhook`.
+- `mhook_cxx_wrapper_integration_test.cpp`: the C++20 wrapper.
+  `RaiiHookInstallsAndAutoUnhooksOnRealFunction` hooks a local function with
+  `mhook::SetHook` inside a nested scope. The `Hook`'s destructor unhooks it
+  at the end of that scope, with no explicit unhook call, and the test checks
+  that the function runs unhooked again.
+
+The local targets count their calls through a pointer argument, not a global.
+On x64, a global access is RIP-relative, and mhook refuses a target whose
+first 5 bytes hold a RIP-relative operand other than a 64-bit `mov`/`lea`
+(milestone 0006, ruling D9). Each target has a distinct body, so `/OPT:ICF`
+cannot fold it into another function, and each is called through a `volatile`
+function pointer, so Release cannot inline the call. Every test unhooks
+before it ends, because the tests share one process.
+
+The `mhook` regression tests arrived with the core engine rewrite (milestone
+0005).
+
+`mhook/tests/CMakeLists.txt` defines `mhook_tests` and
+`mhook_integration_tests`, and is added by `mhook/CMakeLists.txt` only when
+`MHOOK_BUILD_TESTS=ON`. `mhook_integration_tests` is built from
+`mhook/tests/integration/*.cpp` (a glob: re-run CMake after adding a file).
+Their cases are registered one per `TEST` with `gtest_discover_tests(...
+DISCOVERY_MODE PRE_TEST)`: `ctest` lists the binary's tests when it runs,
+rather than the build running the binary after linking. `enable_testing()`
+is called once, in the root `CMakeLists.txt`, and covers every subdirectory
+added after it.
+
+## Unit and integration tests
+
+Every ctest entry has one of two labels:
+
+- `unit`: `mhook_tests`, `Win32Api.StaticTeardown` and `disasm_pp_tests`;
+- `integration`: `mhook_integration_tests`.
+
+```
+ctest --test-dir build -C Debug -L unit          # the fast suite only
+ctest --test-dir build -C Debug -L integration   # real in-process hooking only
+ctest --test-dir build -C Debug                  # everything
+```
+
+The integration tests are a separate executable rather than a filter inside
+`mhook_tests` (milestone 0006, ruling D7). They patch live code in the
+test process and really suspend its other threads, so a defect can crash or
+hang the whole binary rather than fail one assertion. Keeping them out of
+`mhook_tests` means a run of the unit suite can never be taken down by real
+OS-level hooking, and a CI job can run the two groups separately. To check
+that they are stable, run the binary directly with
+`--gtest_repeat=20 --gtest_shuffle`. Each repetition hooks and unhooks the
+same functions again in one process.
 
 ## Mocking the Win32 API
 
 `mhook.cpp` makes its thread-suspension and memory-protection calls
 (Toolhelp enumeration, `OpenThread`, `SuspendThread`/`ResumeThread`,
-`GetThreadContext`, `VirtualProtect`/`VirtualQuery`/`VirtualAlloc`/`VirtualFree`)
+`GetThreadContext`, `Sleep`, `VirtualProtect`/`VirtualQuery`/`VirtualAlloc`/`VirtualFree`)
 through `mhook::IWin32Api` (`mhook/include/mhook/win32_api.h`). The library
 always uses `mhook::defaultWin32Api()`, which forwards to the real API; a test
 passes its own implementation instead. See `ARCHITECTURE.md` §6.
@@ -123,13 +211,17 @@ passes its own implementation instead. See `ARCHITECTURE.md` §6.
   with scripted fake threads (an id plus the instruction pointer each
   `GetThreadContext` reports) and per-thread call counters. It hands out real
   event handles because `mhook.cpp` closes them with the real `CloseHandle`.
-  Its `VirtualQuery`/`VirtualAlloc` fail, so it does not model allocation.
-- The functions under test are `static`. `mhook/tests/mhook_test_hooks.h`
-  declares test-only entry points (`mhook::test::CallSuspendOtherThreadsForTest`,
-  `CallResumeOtherThreadsForTest`). They are compiled into `mhook.cpp` only
-  when the `mhook` target gets the `MHOOK_BUILD_TESTS` compile definition,
-  which `mhook/CMakeLists.txt` adds when the option is on. A library built
-  with tests on therefore contains these two extra symbols.
+  It also has an opt-in memory model (fake regions answering `VirtualQuery`,
+  `VirtualAlloc` and `VirtualProtect`) and failure injection; without the
+  memory model, `VirtualQuery`/`VirtualAlloc` fail.
+- The functions under test are declared in the private header
+  `mhook/src/mhook_internal.h` (`namespace mhook::detail`, external linkage);
+  `mhook_tests` has `mhook/src` on its include path and calls them directly,
+  for example `mhook::detail::suspendOtherThreads`. The `mhook` library is
+  compiled identically whether or not `MHOOK_BUILD_TESTS` is on.
+- `IWin32Api::sleep` is part of the seam, so `FakeWin32Api` records each
+  call (`sleepCallCount()`, `sleepDurations()`) and a suspend retry costs no
+  real time.
 - For strict call-expectation tests, GoogleMock (`GTest::gmock`) is linked
   too: a `MOCK_METHOD`-based `IWin32Api` works the same way.
 

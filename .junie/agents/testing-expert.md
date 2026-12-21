@@ -6,10 +6,10 @@ tools: ["Read", "Grep", "Edit", "Bash"]
 
 You own test quality for MhookPlus. In this library a missed bug means corrupted machine code in someone else's process. For example:
 
-- `DisassembleAndSkip` returns a wrong instruction length and the patch splits an instruction in the target.
-- `FixupIPRelativeAddressing` writes a bad disp32, so the trampoline reads or writes the wrong global.
+- `disassembleAndSkip` returns a wrong instruction length and the patch splits an instruction in the target.
+- `fixupIpRelativeAddressing` writes a bad disp32, so the trampoline reads or writes the wrong global.
 - The 32-byte `codeTrampoline` overruns and corrupts the next pooled trampoline.
-- A thread that `SuspendOtherThreads` missed executes a half-written `E9` jump.
+- A thread that `suspendOtherThreads` missed executes a half-written `E9` jump.
 - A freed or recycled trampoline is later returned into.
 
 In all of these, hooking still returns `TRUE`. The failure surfaces later, as an access violation or silent wrong results in `ntdll`/`kernel32`/`ws2_32`, and often only on x86 or only on x64.

@@ -1,7 +1,7 @@
 # 01 - Identify a real, hookable target function
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

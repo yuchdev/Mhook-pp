@@ -1,7 +1,7 @@
 # Story 03.0 - Integration test: C++20 wrapper
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 01.0 and Story 02.0 (both the finalized C ABI and the C++20 wrapper must exist before the wrapper can be exercised end to end)
 
 ## Scope
@@ -14,8 +14,8 @@ The C ABI's own integration test already exists, from [docs/roadmap/0005-mhook-c
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Integration test: C++20 wrapper](01-integration-test-cxx20-wrapper.md) | ⬜ Not started | 02 |
-| 02 | [Tests](02-tests.md) | ⬜ Not started | - |
+| 01 | [Integration test: C++20 wrapper](01-integration-test-cxx20-wrapper.md) | ✅ Complete | 02 |
+| 02 | [Tests](02-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

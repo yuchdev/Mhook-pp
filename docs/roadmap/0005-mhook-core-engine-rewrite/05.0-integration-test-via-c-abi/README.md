@@ -1,7 +1,7 @@
 # Story 05.0 - Integration test: real in-process hooking via the existing C ABI
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Stories 01.0, 02.0, 03.0, and 04.0 (the rewritten trampoline structures, hook placement, memory management, and thread safety must all exist and pass their own unit/mock tests before a real, in-process hook is installed on top of them)
 
 ## Scope
@@ -16,9 +16,9 @@ Whether this integration test lands as new `.cpp` files added to the existing `m
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Identify a real, hookable target function](01-identify-real-hookable-target-function.md) | ⬜ Not started | 02 |
-| 02 | [Author the C ABI integration test](02-author-c-abi-integration-test.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Identify a real, hookable target function](01-identify-real-hookable-target-function.md) | ✅ Complete | 02 |
+| 02 | [Author the C ABI integration test](02-author-c-abi-integration-test.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

@@ -6,7 +6,9 @@ file(GLOB SOURCES src/*.cpp include/disasm-pp/*.hpp)
 add_library(${TARGET} ${SOURCES})
 
 target_include_directories(${TARGET} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(${TARGET} PUBLIC disasm)
+# PRIVATE: no disasm-pp public header includes a disasm header. CMake still
+# propagates the static library's link dependency to consumers.
+target_link_libraries(${TARGET} PRIVATE disasm)
 # C++20 is declared here, never on disasm (a pure C target).
 target_compile_features(${TARGET} PUBLIC cxx_std_20)
 

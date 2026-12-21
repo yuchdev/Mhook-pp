@@ -1,7 +1,7 @@
 # 01 - Finalize the C ABI header
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

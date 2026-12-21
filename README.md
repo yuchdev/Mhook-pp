@@ -57,7 +57,19 @@ int main() {
 | `BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` | Hooks the function that `*ppSystemFunction` points to. On success `*ppSystemFunction` is replaced with the address of a trampoline that runs the original code. Returns `TRUE` on success. |
 | `BOOL Mhook_Unhook(PVOID *ppHookedFunction)` | Restores the original bytes. Pass the pointer that `Mhook_SetHook` rewrote. On success it is set back to the original function address. |
 
-The hook function must use the same signature and calling convention as the target.
+The hook function must use the same signature and calling convention as the target. Both functions return `FALSE` for null arguments, and `mhook.h` can be included from C.
+
+### C++20 wrapper
+
+`<mhook/mhook.hpp>` (header only) adds `mhook::SetHook`, which returns a move-only `mhook::Hook` that unhooks when it goes out of scope. The result type is `mhook::Expected<Hook, HookError>`. The slot you pass in (`TrueNtClose` below) must outlive the `Hook`, which writes the original address back into it on unhook if it still holds the trampoline. `hook->OriginalFunction()` returns the trampoline the `Hook` recorded. To find out whether unhooking worked (for example before unloading the DLL that holds your hook function), call `hook->Reset()`, which returns `false` if it failed; the destructor cannot report a failure.
+
+```cpp
+#include <mhook/mhook.hpp>
+
+if (auto hook = mhook::SetHook((PVOID*)&TrueNtClose, (PVOID)HookNtClose)) {
+    CloseHandle(NULL);              // routed through HookNtClose
+}                                   // unhooked here
+```
 
 ## Building
 
@@ -69,14 +81,15 @@ cmake -S . -B build            # add -A x64 or -A Win32 for the Visual Studio ge
 cmake --build build --config Debug
 ```
 
-This produces the static libraries `disasm` and `mhook` and the example executable `mhook-test-app`. The example hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose`, triggers each one and then unhooks it. Debug builds (`_DEBUG`) write trace output to `OutputDebugString`.
+This produces the static libraries `disasm`, `disasm-pp` and `mhook` and the example executable `mhook-test-app`. The example hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose`, triggers each one and then unhooks it. Debug builds (`_DEBUG`) write trace output to `OutputDebugString`.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `mhook/include/mhook/`, `mhook/src/` | `mhook.h` (public API) and `mhook.cpp` (the hooking engine) |
+| `mhook/include/mhook/`, `mhook/src/` | `mhook.h` (public C API), `mhook.hpp` (C++20 wrapper) and `mhook.cpp` (the hooking engine) |
 | `disasm/` | Third-party x86/x64 disassembler by Matt Conover (`include/disasm/`, `src/`), used to find instruction boundaries |
+| `disasm-pp/` | C++20 wrapper over `disasm` (`disasmpp::Decode`); the only way `mhook` decodes instructions |
 | `mhook-test-app/` | Example/test program that hooks several system functions |
 
 ## How it works, in brief

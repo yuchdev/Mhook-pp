@@ -1,7 +1,7 @@
 # Story 02.0 - C++20 ergonomic wrapper
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 01.0 (the C ABI must be finalized, defects fixed, before a wrapper is built on top of it)
 
 ## Scope
@@ -12,9 +12,9 @@ This story adds `include/mhook/mhook.hpp`, a thin C++20 layer over the finalized
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Design the RAII Hook class and expected error type](01-design-raii-hook-class-and-expected-error-type.md) | ⬜ Not started | 02 |
-| 02 | [Implement the C++20 wrapper over the C ABI](02-implement-cxx20-wrapper-over-c-abi.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Design the RAII Hook class and expected error type](01-design-raii-hook-class-and-expected-error-type.md) | ✅ Complete | 02 |
+| 02 | [Implement the C++20 wrapper over the C ABI](02-implement-cxx20-wrapper-over-c-abi.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

@@ -27,13 +27,11 @@ product_dirs=(mhook mhook-test-app disasm-pp)
 # Legacy files: predate .clang-format and are not reformatted (format-gate
 #   ruling, milestone 0002 status.md). Each is removed from this list by the
 #   rewrite milestone that replaces it:
-#     mhook/src/mhook.cpp                           -> 0005 (core engine rewrite)
-#     mhook/include/mhook/mhook.h                   -> 0006 (public API)
+#     mhook/src/mhook.cpp                           -> 0005 (removed: reformatted at the start of 0005)
+#     mhook/include/mhook/mhook.h                   -> 0006 (removed: reformatted in 0006 story 01.0)
 #     mhook-test-app/src/mhook-test-application.cpp -> 0007 (test app)
 excludes=(
     ':(exclude)disasm/**'
-    ':(exclude)mhook/src/mhook.cpp'
-    ':(exclude)mhook/include/mhook/mhook.h'
     ':(exclude)mhook-test-app/src/mhook-test-application.cpp'
 )
 

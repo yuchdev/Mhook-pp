@@ -1,7 +1,7 @@
 # 02 - Author the C ABI integration test
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

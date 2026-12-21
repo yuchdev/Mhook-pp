@@ -1,7 +1,7 @@
 # Story 01.0 - Global state and trampoline data structures
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete (2026-12-21)
 
 ## Scope
 
@@ -13,9 +13,9 @@ This story is the dependency root for the milestone's other three stories: hook 
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [RAII-wrap the critical section and handles](01-raii-wrap-critical-section-and-handles.md) | ⬜ Not started | 02 |
-| 02 | [Strong types for addresses and byte buffers](02-strong-types-for-addresses-and-byte-buffers.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [RAII-wrap the critical section and handles](01-raii-wrap-critical-section-and-handles.md) | ✅ Complete | 02 |
+| 02 | [Strong types for addresses and byte buffers](02-strong-types-for-addresses-and-byte-buffers.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

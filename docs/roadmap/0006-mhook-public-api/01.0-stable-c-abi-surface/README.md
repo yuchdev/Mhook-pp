@@ -1,7 +1,7 @@
 # Story 01.0 - Stable C ABI surface
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Scope
 
@@ -11,9 +11,9 @@ This story finalizes `include/mhook/mhook.h` as the stable, WinAPI-style C ABI: 
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Finalize the C ABI header](01-finalize-c-abi-header.md) | ⬜ Not started | 02 |
-| 02 | [Fix the known macro and doc defects](02-fix-known-macro-and-doc-defects.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Finalize the C ABI header](01-finalize-c-abi-header.md) | ✅ Complete | 02 |
+| 02 | [Fix the known macro and doc defects](02-fix-known-macro-and-doc-defects.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

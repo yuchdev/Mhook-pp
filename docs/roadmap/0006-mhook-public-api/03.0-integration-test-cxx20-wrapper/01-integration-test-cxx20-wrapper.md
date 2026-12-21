@@ -1,7 +1,7 @@
 # 01 - Integration test: C++20 wrapper
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

@@ -1,7 +1,7 @@
 # Story 04.0 - Thread-safety rewrite using the Win32 API seam
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete (2026-12-21)
 **Depends on:** Story 01.0 (needs the RAII critical-section type and base data structures; this story is otherwise independent of stories 02.0 and 03.0)
 
 ## Scope
@@ -12,9 +12,9 @@ This story rewrites `SuspendOtherThreads`/`ResumeOtherThreads` — per `ARCHITEC
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Rewrite SuspendOtherThreads/ResumeOtherThreads with the seam](01-rewrite-suspend-resume-other-threads-with-seam.md) | ⬜ Not started | 02 |
-| 02 | [Mock-based retry logic tests](02-mock-based-retry-logic-tests.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Rewrite SuspendOtherThreads/ResumeOtherThreads with the seam](01-rewrite-suspend-resume-other-threads-with-seam.md) | ✅ Complete | 02 |
+| 02 | [Mock-based retry logic tests](02-mock-based-retry-logic-tests.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

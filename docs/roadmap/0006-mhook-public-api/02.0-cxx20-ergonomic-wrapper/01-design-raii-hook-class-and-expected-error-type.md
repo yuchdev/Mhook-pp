@@ -1,7 +1,7 @@
 # 01 - Design the RAII Hook class and expected error type
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 
