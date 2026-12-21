@@ -90,6 +90,9 @@ for point-in-time reviews.
 >   if the allocation window is violated.
 > - **DoS - unvalidated inputs and bindings (proposed LOW).** `Mhook_SetHook` dereferences
 >   `*ppSystemFunction` and reads code at caller-supplied addresses without validation.
+>   Since milestone 0006 null arguments (`ppSystemFunction`, `*ppSystemFunction`,
+>   `pHookFunction`, and `ppHookedFunction` for `Mhook_Unhook`) are rejected with `FALSE`
+>   before the lock is taken; non-null but invalid addresses are still not validated.
 >   `fnCreateToolhelp32Snapshot`/`fnThread32First`/`fnThread32Next` were called without a
 >   NULL check after `GetProcAddress` (resolved since milestone 0003: the default
 >   `IWin32Api` returns the failure the real function would). On a failed `BlockAlloc`,

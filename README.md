@@ -57,7 +57,19 @@ int main() {
 | `BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` | Hooks the function that `*ppSystemFunction` points to. On success `*ppSystemFunction` is replaced with the address of a trampoline that runs the original code. Returns `TRUE` on success. |
 | `BOOL Mhook_Unhook(PVOID *ppHookedFunction)` | Restores the original bytes. Pass the pointer that `Mhook_SetHook` rewrote. On success it is set back to the original function address. |
 
-The hook function must use the same signature and calling convention as the target.
+The hook function must use the same signature and calling convention as the target. Both functions return `FALSE` for null arguments, and `mhook.h` can be included from C.
+
+### C++20 wrapper
+
+`<mhook/mhook.hpp>` (header only) adds `mhook::SetHook`, which returns a move-only `mhook::Hook` that unhooks when it goes out of scope. The result type is `mhook::Expected<Hook, HookError>`. The slot you pass in (`TrueNtClose` below) must outlive the `Hook`.
+
+```cpp
+#include <mhook/mhook.hpp>
+
+if (auto hook = mhook::SetHook((PVOID*)&TrueNtClose, (PVOID)HookNtClose)) {
+    CloseHandle(NULL);              // routed through HookNtClose
+}                                   // unhooked here
+```
 
 ## Building
 
@@ -75,7 +87,7 @@ This produces the static libraries `disasm`, `disasm-pp` and `mhook` and the exa
 
 | Path | Contents |
 |---|---|
-| `mhook/include/mhook/`, `mhook/src/` | `mhook.h` (public API) and `mhook.cpp` (the hooking engine) |
+| `mhook/include/mhook/`, `mhook/src/` | `mhook.h` (public C API), `mhook.hpp` (C++20 wrapper) and `mhook.cpp` (the hooking engine) |
 | `disasm/` | Third-party x86/x64 disassembler by Matt Conover (`include/disasm/`, `src/`), used to find instruction boundaries |
 | `disasm-pp/` | C++20 wrapper over `disasm` (`disasmpp::Decode`); the only way `mhook` decodes instructions |
 | `mhook-test-app/` | Example/test program that hooks several system functions |
