@@ -501,10 +501,14 @@ TEST_F(SuspendOtherThreadsTests, FailsWhenOnlyOtherProcessesThreadsAreListed)
     EXPECT_EQ(api.openThreadCallCount(cThreadA), 0);
 }
 
-/// @brief Ruling D15: threads that appear only in the suspending pass (more
-///        than the counting pass saw) are all suspended. The original wrote
-///        past its first-pass-sized array here; the result list grows instead.
-TEST_F(SuspendOtherThreadsTests, SuspendsThreadsThatAppearOnlyInSecondPass)
+/// @brief Ruling D15 (defensive bound): if the suspending pass ever saw more
+///        threads than the counting pass (impossible with the real API, since
+///        both passes walk the same immutable snapshot), only as many threads
+///        as were counted are suspended and nothing is written past the list.
+///        The original wrote past its first-pass-sized array here; the list is
+///        never grown, because allocating while threads are suspended could
+///        deadlock on a heap lock.
+TEST_F(SuspendOtherThreadsTests, SuspendsNoMoreThreadsThanTheCountingPassSaw)
 {
     FakeWin32Api& api = makeApi({clearThread(cThreadA), clearThread(cThreadB), clearThread(cThreadC)});
     api.hideThreadBeforePass(cThreadB, 2);
@@ -513,9 +517,12 @@ TEST_F(SuspendOtherThreadsTests, SuspendsThreadsThatAppearOnlyInSecondPass)
     _result = detail::suspendOtherThreads(api, patchRange());
 
     EXPECT_TRUE(_result.succeeded);
-    EXPECT_EQ(idsOf(_result.threads), (std::vector<DWORD> {cThreadA, cThreadB, cThreadC}));
-    for (const DWORD thread_id : {cThreadA, cThreadB, cThreadC}) {
-        EXPECT_EQ(api.suspendCount(thread_id), 1) << thread_id;
+    EXPECT_EQ(idsOf(_result.threads), (std::vector<DWORD> {cThreadA}));
+    EXPECT_EQ(_result.threads.capacity(), 1u) << "the list must not grow while threads are suspended";
+    EXPECT_EQ(api.suspendCount(cThreadA), 1);
+    for (const DWORD thread_id : {cThreadB, cThreadC}) {
+        EXPECT_EQ(api.openThreadCallCount(thread_id), 0) << thread_id;
+        EXPECT_EQ(api.suspendCount(thread_id), 0) << thread_id;
     }
 }
 

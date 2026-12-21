@@ -694,10 +694,10 @@ mhook::detail::SuspendAllResult mhook::detail::suspendOtherThreads(IWin32Api& ap
             }
             ODPRINTF((L"mhooks: suspendOtherThreads: counted %zu other threads", other_thread_count));
             if (other_thread_count != 0) {
-                // Capacity is always reserved before a thread is suspended, so
-                // the push_back below never throws; a std::bad_alloc here is the
-                // original's malloc failure (ruling D15 allows more threads
-                // than counted, hence the growth path).
+                // All memory is allocated here, before any thread is suspended:
+                // allocating while other threads are suspended could deadlock on
+                // a heap lock one of them holds. A std::bad_alloc here is the
+                // original's malloc failure.
                 bool allocation_failed = false;
                 try {
                     result.threads.reserve(other_thread_count);
@@ -711,14 +711,13 @@ mhook::detail::SuspendAllResult mhook::detail::suspendOtherThreads(IWin32Api& ap
                     if (api.thread32First(snapshot.get(), &te)) {
                         do {
                             if (isOtherThreadOfThisProcess(te)) {
-                                if (result.threads.size() == result.threads.capacity()) {
-                                    try {
-                                        result.threads.reserve(result.threads.size() * 2);
-                                    }
-                                    catch (const std::bad_alloc&) {
-                                        allocation_failed = true;
-                                        break;
-                                    }
+                                // Both passes walk the same immutable snapshot, so
+                                // this pass cannot see more threads than were
+                                // counted. The bound is defensive (ruling D15): the
+                                // original wrote past its buffer in that case; this
+                                // stops instead, and push_back never reallocates.
+                                if (result.threads.size() == other_thread_count) {
+                                    break;
                                 }
                                 // attempt to suspend it
                                 SuspendAttempt attempt = suspendOneThread(api, te.th32ThreadID, patch_range);
