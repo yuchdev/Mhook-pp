@@ -27,6 +27,7 @@
 // wrapper cannot drift from the C functions' behaviour.
 
 #include <type_traits>
+#include <utility>
 
 #include <disasm-pp/expected.hpp>
 #include <mhook/mhook.h>
@@ -156,5 +157,46 @@ static_assert(!std::is_copy_constructible_v<Hook> && !std::is_copy_assignable_v<
               "mhook::Hook must not be copyable");
 static_assert(std::is_nothrow_move_constructible_v<Hook> && std::is_nothrow_move_assignable_v<Hook>,
               "mhook::Hook must be nothrow-movable");
+
+inline Expected<Hook, HookError> SetHook(PVOID* system_function_slot, PVOID hook_function)
+{
+    // the C function rejects null arguments itself (ruling D3), so no checks here
+    if (Mhook_SetHook(system_function_slot, hook_function) == FALSE) {
+        return Unexpected<HookError> {HookError::SetHookFailed};
+    }
+    Hook hook;
+    hook._system_function_slot = system_function_slot;
+    return hook;
+}
+
+inline Hook::~Hook() noexcept
+{
+    if (_system_function_slot != nullptr) {
+        // FALSE (hook not found) leaves nothing to undo, and a destructor cannot report it
+        static_cast<void>(Mhook_Unhook(_system_function_slot));
+    }
+}
+
+inline Hook::Hook(Hook&& other) noexcept
+    : _system_function_slot {std::exchange(other._system_function_slot, nullptr)}
+{
+}
+
+inline Hook& Hook::operator=(Hook&& other) noexcept
+{
+    if (this != &other) {
+        // release the hook this object owns before taking over other's
+        if (_system_function_slot != nullptr) {
+            static_cast<void>(Mhook_Unhook(_system_function_slot));
+        }
+        _system_function_slot = std::exchange(other._system_function_slot, nullptr);
+    }
+    return *this;
+}
+
+inline PVOID Hook::OriginalFunction() const noexcept
+{
+    return _system_function_slot != nullptr ? *_system_function_slot : nullptr;
+}
 
 }  // namespace mhook
