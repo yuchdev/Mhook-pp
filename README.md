@@ -61,7 +61,7 @@ The hook function must use the same signature and calling convention as the targ
 
 ### C++20 wrapper
 
-`<mhook/mhook.hpp>` (header only) adds `mhook::SetHook`, which returns a move-only `mhook::Hook` that unhooks when it goes out of scope. The result type is `mhook::Expected<Hook, HookError>`. The slot you pass in (`TrueNtClose` below) must outlive the `Hook`.
+`<mhook/mhook.hpp>` (header only) adds `mhook::SetHook`, which returns a move-only `mhook::Hook` that unhooks when it goes out of scope. The result type is `mhook::Expected<Hook, HookError>`. The slot you pass in (`TrueNtClose` below) must outlive the `Hook`, which writes the original address back into it on unhook if it still holds the trampoline. `hook->OriginalFunction()` returns the trampoline the `Hook` recorded. To find out whether unhooking worked (for example before unloading the DLL that holds your hook function), call `hook->Reset()`, which returns `false` if it failed; the destructor cannot report a failure.
 
 ```cpp
 #include <mhook/mhook.hpp>

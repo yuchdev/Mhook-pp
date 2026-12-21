@@ -122,3 +122,51 @@ for point-in-time reviews.
 > persistence and `skipJumps` recursion findings need an owner decision. Severity ratings
 > above are AI proposals and need confirmation by someone who knows how MhookPlus is
 > deployed (debugging tool vs. security monitor).
+
+## Milestone 0006 review - public C API and C++20 wrapper (2026-12-21)
+
+> **SME REVIEW NEEDED (AI-drafted).** Verdict PASS_WITH_FOLLOWUP; no CRITICAL.
+>
+> - **MEDIUM - `mhook::Hook` identifies its hook by the slot's *current* value (CWE-672).**
+>   The destructor and move-assignment call `Mhook_Unhook(_system_function_slot)`, so the hook
+>   removed is whatever trampoline the slot holds at that moment, not the one this `Hook`
+>   installed. `hook = mhook::SetHook(&slot, B).value();` while `hook` already owns `A` on the
+>   same slot hooks A's trampoline (chaining), then unhooks B and keeps A live, the reverse of
+>   the intent. If the slot is overwritten, `Mhook_Unhook` returns FALSE and the destructor
+>   drops that silently. In both cases a live patch can keep jumping into hook code whose module
+>   the owner then unloads. Follow-up: store the installed trampoline in `Hook`, unhook through a
+>   local copy of it, write back to the slot only if it still holds that trampoline, and
+>   `assert`/`OutputDebugString` on a FALSE result. Make `Mhook_SetHook` refuse a target that
+>   is an existing trampoline.
+>
+>   **Status: FIXED** (branch `milestone/0006-mhook-public-api`). `Hook` stores `_trampoline`
+>   next to `_system_function_slot` and unhooks through a local copy of it, so it removes
+>   exactly its own hook; the restored original is written back only if
+>   `*_system_function_slot == _trampoline`. Instead of `assert`/`OutputDebugString` (the
+>   wrapper makes no Win32 call by design), `[[nodiscard]] bool Hook::Reset() noexcept` reports
+>   a FALSE from `Mhook_Unhook` and keeps ownership so the caller can retry; the destructor and
+>   move-assignment still ignore it, and the class comment tells callers to `Reset()` before
+>   unloading hook code. Regression tests in `mhook/tests/mhook_wrapper_tests.cpp`. Still open:
+>   `Mhook_SetHook` accepting an existing trampoline as its target is an engine change,
+>   deferred to a later milestone.
+> - **MEDIUM - slot lifetime (D8) is caller-enforced only (CWE-825/CWE-562).** A slot that is a
+>   local returned past, or an element of a `std::vector<PVOID>` that reallocates, leaves the
+>   `Hook` writing the original address through a dangling pointer, and `OriginalFunction()`
+>   reading through it. Follow-up: the stored-trampoline design above makes `OriginalFunction()`
+>   and the unhook independent of the slot, and leaves only the write-back exposed. A debug
+>   check (`*slot == trampoline` before writing) catches most misuse.
+>
+>   **Status: FIXED** with the design above. `OriginalFunction()` returns the stored trampoline
+>   and never reads the slot, and the unhook does not depend on it. The `*slot == trampoline`
+>   check runs in every build before the write-back, so an overwritten slot is left as the
+>   caller set it. Residual, documented on the class: the slot is still read and possibly
+>   written when unhooking, so it must outlive the `Hook`, and a dangling slot remains undefined
+>   behaviour. Unhooked trampolines are never freed or reused, so a slot that is not restored
+>   still points at callable code that runs the original.
+> - **LOW - null checks cover only null.** Non-null invalid `ppSystemFunction`/`pHookFunction`
+>   values are still read by `skipJumps` inside `hookLock()`. An access violation there leaves
+>   the lock held under `/EHsc`. Unchanged from the initial model (DoS, CWE-476/CWE-833).
+>
+>   **Status: partly fixed.** `Mhook_SetHook` now reads `*ppSystemFunction` exactly once, into a
+>   local, before its null check, and hooks that checked value (the double read is closed).
+>   Non-null invalid pointers remain open as described.
