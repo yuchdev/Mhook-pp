@@ -37,8 +37,9 @@ endif ()
 include(GoogleTest)
 # PRE_TEST: enumerate test cases when ctest runs, not as a post-build step, so
 # building never needs to launch the binary (an ASan build would otherwise need
-# the ASan runtime DLL on PATH just to build).
-gtest_discover_tests(${TARGET} DISCOVERY_MODE PRE_TEST)
+# the ASan runtime DLL on PATH just to build). Label `unit` (milestone 0006,
+# ruling D7): `ctest -L unit` runs the fast suite without the integration tests.
+gtest_discover_tests(${TARGET} DISCOVERY_MODE PRE_TEST PROPERTIES LABELS unit)
 
 add_executable(win32_api_teardown_test win32_api_teardown_test.cpp)
 target_link_libraries(win32_api_teardown_test PRIVATE mhook)
@@ -52,6 +53,7 @@ if (MHOOK_ENABLE_ASAN AND MSVC)
   target_link_options(win32_api_teardown_test PRIVATE $<$<CONFIG:Debug>:/INCREMENTAL:NO>)
 endif ()
 add_test(NAME Win32Api.StaticTeardown COMMAND win32_api_teardown_test)
+set_tests_properties(Win32Api.StaticTeardown PROPERTIES LABELS unit)
 
 # Integration tests (milestone 0006 story 03.0, ruling D7): real in-process
 # hooking through the public C ABI and the C++20 wrapper, with no fake Win32

@@ -72,7 +72,10 @@ cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-The suite has two test binaries. Each registers one ctest entry per `TEST`.
+The suite has three GoogleTest binaries: the unit suites `mhook_tests` and
+`disasm_pp_tests`, and `mhook_integration_tests`. Each registers one ctest
+entry per `TEST`. A plain `ctest` runs all of them; see "Unit and integration
+tests" below for running one group.
 
 `mhook_tests` (`mhook/tests/`) calls the `mhook::detail` internals directly:
 
@@ -128,15 +131,72 @@ The suite has two test binaries. Each registers one ctest entry per `TEST`.
   - The two security regressions for the input cap are included.
   - Run it under `MHOOK_ENABLE_ASAN` to check for out-of-bounds reads.
 
+`mhook_integration_tests` (`mhook/tests/integration/`, milestone 0006) hooks
+real, running code in the test process through the public API only, with no
+fake Win32 API and no `mhook::detail` call:
+
+- `mhook_c_api_integration_test.cpp`: the raw C ABI.
+  - `InstallsCallsAndRemovesRealHook` hooks a local `noinline` function with
+    `Mhook_SetHook` and calls it once: the hook fires once and reaches the
+    original once through the trampoline. After `Mhook_Unhook(&original)`
+    (the slot `Mhook_SetHook` rewrote), the function runs unhooked again.
+  - `HooksExportedWin32FunctionAndRestoresIt` does the same with
+    `kernel32!GetCurrentProcessId`, called both through its `GetProcAddress`
+    pointer and through the import. While hooked, both calls return a
+    sentinel and the trampoline returns the real process id. After unhooking,
+    every path returns the real id. The hook only intercepts calls from the
+    test thread, and only while the test arms it, because every thread in the
+    process reaches a hooked system function, including mhook's own thread
+    enumeration inside `Mhook_Unhook`.
+- `mhook_cxx_wrapper_integration_test.cpp`: the C++20 wrapper.
+  `RaiiHookInstallsAndAutoUnhooksOnRealFunction` hooks a local function with
+  `mhook::SetHook` inside a nested scope. The `Hook`'s destructor unhooks it
+  at the end of that scope, with no explicit unhook call, and the test checks
+  that the function runs unhooked again.
+
+The local targets count their calls through a pointer argument, not a global.
+On x64, a global access is RIP-relative, and mhook refuses a target whose
+first 5 bytes hold a RIP-relative operand other than a 64-bit `mov`/`lea`
+(milestone 0006, ruling D9). Each target has a distinct body, so `/OPT:ICF`
+cannot fold it into another function, and each is called through a `volatile`
+function pointer, so Release cannot inline the call. Every test unhooks
+before it ends, because the tests share one process.
+
 The `mhook` regression tests arrived with the core engine rewrite (milestone
 0005).
 
-`mhook/tests/CMakeLists.txt` defines `mhook_tests` and is added by
-`mhook/CMakeLists.txt` only when `MHOOK_BUILD_TESTS=ON`. Its cases are
-registered one per `TEST` with `gtest_discover_tests(... DISCOVERY_MODE
-PRE_TEST)`: `ctest` lists the binary's tests when it runs, rather than the
-build running the binary after linking. `enable_testing()` is called once,
-in the root `CMakeLists.txt`, and covers every subdirectory added after it.
+`mhook/tests/CMakeLists.txt` defines `mhook_tests` and
+`mhook_integration_tests`, and is added by `mhook/CMakeLists.txt` only when
+`MHOOK_BUILD_TESTS=ON`. `mhook_integration_tests` is built from
+`mhook/tests/integration/*.cpp` (a glob: re-run CMake after adding a file).
+Their cases are registered one per `TEST` with `gtest_discover_tests(...
+DISCOVERY_MODE PRE_TEST)`: `ctest` lists the binary's tests when it runs,
+rather than the build running the binary after linking. `enable_testing()`
+is called once, in the root `CMakeLists.txt`, and covers every subdirectory
+added after it.
+
+## Unit and integration tests
+
+Every ctest entry has one of two labels:
+
+- `unit`: `mhook_tests`, `Win32Api.StaticTeardown` and `disasm_pp_tests`;
+- `integration`: `mhook_integration_tests`.
+
+```
+ctest --test-dir build -C Debug -L unit          # the fast suite only
+ctest --test-dir build -C Debug -L integration   # real in-process hooking only
+ctest --test-dir build -C Debug                  # everything
+```
+
+The integration tests are a separate executable rather than a filter inside
+`mhook_tests` (milestone 0006, ruling D7). They patch live code in the
+test process and really suspend its other threads, so a defect can crash or
+hang the whole binary rather than fail one assertion. Keeping them out of
+`mhook_tests` means a run of the unit suite can never be taken down by real
+OS-level hooking, and a CI job can run the two groups separately. To check
+that they are stable, run the binary directly with
+`--gtest_repeat=20 --gtest_shuffle`. Each repetition hooks and unhooks the
+same functions again in one process.
 
 ## Mocking the Win32 API
 
