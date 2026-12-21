@@ -69,7 +69,7 @@ Write a minimal Rust crate at `examples/rust/hook_example/` demonstrating `mhook
 - This story produces a local example crate only — no `-sys` crate is published to crates.io, and no attempt is made to make `mhook` a Rust-native library.
 - The linking approach (build.rs-automated vs. manual) is explicitly stated as a decision in the README, with the reasoning for whichever is chosen (e.g. "a build.rs is used because the CMake build output path is deterministic enough to locate automatically" or "manual linking is documented instead because the CMake output path varies by generator/config and automating it reliably is out of scope for an example").
 - Hooks `Sleep` or another equally safe, well-known API — never `NtOpenProcess`.
-- No Rust toolchain is added to CI (milestone 0008's non-goals) — this example's correctness is verified by documented manual steps only (task 04 records this verification).
+- No Rust toolchain is added to CI — the workflow created in milestone 0005 never added one, and milestone 0008's narrower formatting/lint-gate scope does not add one either — this example's correctness is verified by documented manual steps only (task 04 records this verification).
 
 ## Success criteria
 

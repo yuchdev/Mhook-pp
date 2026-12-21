@@ -5,7 +5,7 @@
 
 ## Objective
 
-Update `CLAUDE.md`'s "Overview" and "Build" sections to describe the actual post-rewrite project: C++20 throughout (not "C/C++03-ish style"), root-level `disasm`/`disasm-pp`/`mhook`/`mhook-test-app` targets (not `mhook/mhook-lib` → target `mhook`, `test-application/` → target `mhook_example`), the GoogleTest-based `ctest` suite including the single `mhook_e2e` end-to-end test, and the GitHub Actions CI pipeline from milestone 0008. Update the root `ARCHITECTURE.md` to either redirect to the four new per-library documents from story 01.0 of this milestone, or be retired (replaced with a short pointer document) in favor of them.
+Update `CLAUDE.md`'s "Overview" and "Build" sections to describe the actual post-rewrite project: C++20 throughout (not "C/C++03-ish style"), root-level `disasm`/`disasm-pp`/`mhook`/`mhook-test-app` targets (not `mhook/mhook-lib` → target `mhook`, `test-application/` → target `mhook_example`), the GoogleTest-based `ctest` suite including the single `mhook_e2e` end-to-end test, and the GitHub Actions CI pipeline from milestone 0005 (extended with static-analysis/formatting gates in milestone 0008). Update the root `ARCHITECTURE.md` to either redirect to the four new per-library documents from story 01.0 of this milestone, or be retired (replaced with a short pointer document) in favor of them.
 
 ## Files
 

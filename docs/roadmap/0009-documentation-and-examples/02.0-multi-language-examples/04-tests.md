@@ -5,12 +5,12 @@
 
 ## Objective
 
-Close out story 02.0 by verifying all three examples actually build and run as documented: the C and C++ examples are added to milestone 0008's CI matrix as a compile-and-run smoke step (since they are pure MSVC/CMake and can be automated), while the Rust example is documented as manually build-verified, with the exact `cargo build`/linker-flag steps recorded, since adding a Rust toolchain to CI is explicitly out of scope per this milestone's non-goals.
+Close out story 02.0 by verifying all three examples actually build and run as documented: the C and C++ examples are added to the CI matrix already running since milestone 0005 (and extended with lint gates in milestone 0008) as a compile-and-run smoke step (since they are pure MSVC/CMake and can be automated), while the Rust example is documented as manually build-verified, with the exact `cargo build`/linker-flag steps recorded, since adding a Rust toolchain to CI is explicitly out of scope per this milestone's non-goals.
 
 ## Files
 
-- **Modify** `.github/workflows/ci.yml` (from milestone 0008 story 01.0): add a step to the existing `build-and-test` job (or a new lightweight job) that builds and runs `hook_example_c` and `hook_example_cpp` after the main library targets, failing the workflow if either example fails to build or exits nonzero. This is the one piece of this task that touches a file outside `docs/` and `examples/` — it is CI wiring, not application source, and is scoped narrowly to adding the smoke-test step.
-- No file is created for Rust CI automation — this is explicitly a non-goal for both this milestone and milestone 0008.
+- **Modify** `.github/workflows/ci.yml` (created in milestone 0005 story 06.0): add a step to the existing `build-and-test` job (or a new lightweight job) that builds and runs `hook_example_c` and `hook_example_cpp` after the main library targets, failing the workflow if either example fails to build or exits nonzero. This is the one piece of this task that touches a file outside `docs/` and `examples/` — it is CI wiring, not application source, and is scoped narrowly to adding the smoke-test step.
+- No file is created for Rust CI automation — this is explicitly a non-goal for this milestone, and no Rust toolchain was added by the CI workflow milestone 0005 created or by milestone 0008's narrower lint-gate scope either.
 
 ## Functions and Classes
 

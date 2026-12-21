@@ -16,11 +16,11 @@ interaction, not a Rust-toolchain gap).
 
 ## Files
 
-- **Modify** `docs/roadmap/0008-ci-pipeline/01.0-github-actions-build-and-test/README.md`-equivalent
+- **Modify** `docs/roadmap/0005-mhook-core-engine-rewrite/06.0-ci-pipeline-build-and-test-workflow/README.md`-equivalent
   CI job list is NOT modified by this task directly — instead, this task's
-  own success criteria below describe the expected CI behavior once
-  milestone 0008's workflow is extended (a later, small addition to the
-  existing matrix build, not a new job) to also build
+  own success criteria below describe the expected CI behavior once the
+  workflow milestone 0005 already created is extended (a later, small
+  addition to the existing matrix build, not a new job) to also build
   `mhook-example-target-c` as part of `cmake --build build` (it already
   will be, once `add_subdirectory(examples/targets/c)` is unconditional in
   the default build per task 01) — no new workflow file is created here.
@@ -40,8 +40,9 @@ step; no new source is introduced.
 Two gates, both required:
 
 1. **Automated (CI-safe):** `cmake --build build` (the existing, unmodified
-   top-level build invocation from milestone 0008's workflow) must
-   succeed with `mhook-example-target-c` as one of the built targets —
+   top-level build invocation from the workflow milestone 0005 already
+   created) must succeed with `mhook-example-target-c` as one of the built
+   targets —
    this proves the example compiles and links against `mhook` cleanly on
    every push/PR, without ever executing the blocking GUI code path.
 2. **Manual (human-run):** following `examples/targets/c/README.md`'s

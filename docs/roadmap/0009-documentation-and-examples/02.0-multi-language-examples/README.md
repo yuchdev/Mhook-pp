@@ -24,11 +24,11 @@ This story creates three small, standalone usage examples demonstrating `mhook`'
 - The Rust example declares `Mhook_SetHook`/`Mhook_Unhook` via `extern "C"` FFI bindings against the prebuilt `mhook.lib`; this story does not produce a Rust-native reimplementation or a `-sys` crate published to crates.io, only a local example crate.
 - Every example hooks a small, safe, well-known Windows API — `Sleep` or `MessageBeep` are suggested — never `NtOpenProcess` or anything requiring elevated privileges or process inspection, so any reader can build and run the examples without special setup.
 - Each example directory gets its own short README (`examples/c/README.md`, `examples/cpp/README.md`, `examples/rust/hook_example/README.md`) with exact build/run commands.
-- Per this milestone's non-goals, the Rust example's CI verification (or lack thereof) is Rust-toolchain-free: no `.github/workflows/` change adds a Rust build step. The C and C++ examples, by contrast, are added as a compile-and-run smoke step to milestone 0008's CI matrix, since they are pure MSVC/CMake.
+- Per this milestone's non-goals, the Rust example's CI verification (or lack thereof) is Rust-toolchain-free: no `.github/workflows/` change adds a Rust build step. The C and C++ examples, by contrast, are added as a compile-and-run smoke step to the CI matrix already established in milestone 0005 (and extended with lint gates in milestone 0008), since they are pure MSVC/CMake.
 
 ## Files or directories created or modified by this story
 
 - `examples/c/hook_example.c`, `examples/c/README.md` (new)
 - `examples/cpp/hook_example.cpp`, `examples/cpp/README.md` (new)
 - `examples/rust/hook_example/Cargo.toml`, `examples/rust/hook_example/src/main.rs`, `examples/rust/hook_example/build.rs` (if linking is automated), `examples/rust/hook_example/README.md` (new)
-- `examples/CMakeLists.txt` (new, or additions to the root `CMakeLists.txt`, wiring the C and C++ examples into the build so milestone 0008's CI can compile-and-run them as a smoke step)
+- `examples/CMakeLists.txt` (new, or additions to the root `CMakeLists.txt`, wiring the C and C++ examples into the build so the CI workflow already running from milestone 0005 can compile-and-run them as a smoke step)

@@ -96,8 +96,10 @@ fire in well under five minutes, without first understanding trampolines,
 - No new public API is added to `mhook`, `disasm`, or `disasm-pp` — this
   milestone only consumes the surfaces milestones 0001-0009 already
   finalized.
-- The Rust target application does not add a Rust toolchain to CI
-  (milestone 0008) — consistent with milestone 0009's same non-goal for
+- The Rust target application does not add a Rust toolchain to CI — the
+  workflow created in milestone 0005 never added one, and milestone 0008's
+  narrower formatting/lint-gate scope does not add one either — consistent
+  with milestone 0009's same non-goal for
   `examples/rust/hook_example/`, it is manually build-verified and
   documented, not gated in the automated pipeline.
 - This milestone does not revisit or re-litigate milestone 0009's existing

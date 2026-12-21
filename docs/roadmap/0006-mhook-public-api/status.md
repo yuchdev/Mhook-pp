@@ -6,7 +6,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 |-------|------|--------|-------|
 | 01.0 | Stable C ABI surface | ⬜ Not started | ⬜ |
 | 02.0 | C++20 ergonomic wrapper | ⬜ Not started | ⬜ |
-| 03.0 | Integration tests: real in-process hooking through both interfaces | ⬜ Not started | ⬜ |
+| 03.0 | Integration test: C++20 wrapper | ⬜ Not started | ⬜ |
 
 ## Notes & decisions
 
@@ -26,11 +26,11 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 **Tests / gate:** Not yet — see the story's final `03-tests.md` task.
 
-### Story 03.0 - Integration tests: real in-process hooking through both interfaces (⬜ Not started)
+### Story 03.0 - Integration test: C++20 wrapper (⬜ Not started)
 
-**Delivered:** Not yet — see [README.md](03.0-integration-tests-real-in-process-hooking/README.md) for planned scope.
+**Delivered:** Not yet — see [README.md](03.0-integration-test-cxx20-wrapper/README.md) for planned scope. The C ABI's equivalent integration test was relocated to milestone 0005 story 05.0, since the C ABI's signature never changes and does not need to wait for this milestone's wrapper.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:** Not yet — see the story's final `02-tests.md` task.
 
 ## Milestone 6 - closing summary
 

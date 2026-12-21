@@ -30,8 +30,8 @@ Write `docs/architecture/mhook-test-app.md` describing the post-rewrite `mhook-t
   <what it hooks, the side-channel assertion mechanism, exit-code pass/fail
   semantics, and why this is the project's ONLY end-to-end test (registered
   as the single mhook_e2e CTest entry — see
-  [docs/roadmap/0007-test-app-and-e2e/02.0-scriptable-e2e-harness/README.md]
-  (/docs/roadmap/0007-test-app-and-e2e/02.0-scriptable-e2e-harness/README.md))>
+  [docs/roadmap/0007-test-app-and-e2e/03.0-scriptable-e2e-harness/README.md]
+  (/docs/roadmap/0007-test-app-and-e2e/03.0-scriptable-e2e-harness/README.md))>
 
   ## Relationship to disasm-pp/mhook's own test suites
   <contrast with the unit/mock/integration tests in disasm-pp/tests and

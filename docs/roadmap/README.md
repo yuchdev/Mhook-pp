@@ -81,18 +81,34 @@ then demonstrate it, in dependency order:
    placement via `disasm-pp`, trampoline memory management, thread safety)
    while deliberately freezing the public `Mhook_SetHook`/`Mhook_Unhook`
    surface — an internals-only rewrite with no observable behavior change.
-6. **0006** finalizes that public surface: the stable C ABI (fixing two
-   known header defects), a new RAII/`std::expected`-based C++20 wrapper
-   built strictly on top of the C ABI, and integration tests proving both
-   surfaces really hook/unhook a real in-process function.
-7. **0007** ports the demo app to C++20 and adds the roadmap's single
+   Its scope was later expanded to also add the roadmap's first real,
+   in-process integration test against that existing, never-changing C
+   ABI, and to stand up the GitHub Actions CI pipeline itself
+   (`.github/workflows/ci.yml`) immediately afterward — so the rewritten
+   core gets continuous unit + mock + integration validation on every
+   push/PR from this milestone onward, rather than three-plus milestones
+   later.
+6. **0006** finalizes the public surface: the stable C ABI (fixing two
+   known header defects) and a new RAII/`std::expected`-based C++20
+   wrapper built strictly on top of the C ABI. Its integration-test story
+   now covers only that new wrapper — the C ABI's own integration test
+   already exists from milestone 0005 and is not duplicated here, since
+   the C ABI's signature never changes and didn't need to wait for this
+   milestone's wrapper.
+7. **0007** opens by renaming the project itself — "MhookPlus" becomes
+   "Mhook++", and the repository slug becomes `Mhook-pp` — in Markdown
+   documentation and source comments only, with zero code or build impact,
+   so every story and milestone after it is authored under the new name.
+   It then ports the demo app to C++20 and adds the roadmap's single
    required end-to-end test: a scriptable mode of the real compiled
    `mhook-test-app` binary that hooks real Windows APIs and asserts
-   pass/fail programmatically, registered as one `ctest` entry.
-8. **0008** stands up `.github/workflows/` (nonexistent today) to build all
-   four targets and run the full `ctest` suite — unit, mock, integration,
-   and the one e2e test — on every push/PR, plus formatting/static-analysis
-   gates. Sequenced last-but-one because it validates the whole rewrite.
+   pass/fail programmatically, registered as one `ctest` entry. The
+   already-existing CI workflow from milestone 0005 picks this test up
+   automatically, with no new CI work.
+8. **0008** now only adds formatting/static-analysis gates (`clang-format`,
+   `clang-tidy`) on top of the CI workflow milestone 0005 already created
+   and already runs on every push/PR — it no longer stands up the workflow
+   itself.
 9. **0009** documents the finished result: a per-library architecture doc
    for each of `disasm`, `disasm-pp`, `mhook`, `mhook-test-app`; C, C++, and
    Rust usage examples; and a refreshed top-level README/CLAUDE.md with zero
@@ -105,6 +121,26 @@ then demonstrate it, in dependency order:
     build. A fourth story packages the simplest of the three as the
     project's lead-with, five-minute demo.
 
+## Post-rewrite feature additions
+
+Milestones 0011-0013 are not part of the rewrite above — they add genuinely
+new capability on top of the finished, modernized library, sequenced after
+milestone 0010 and depending on the full 0001-0010 rewrite being complete:
+
+11. **0011** adds diagnostics/observability: a hook-introspection API
+    (`Mhook_GetStats`) and a pluggable logging callback
+    (`Mhook_SetLogCallback`) replacing the `_DEBUG`-only `ODPRINTF`
+    tracing — zero change to hooking behavior itself.
+12. **0012** extends `Mhook_SetHook`'s own placement and safety logic: a
+    hot-patch-prologue fast path, double-hook detection (rejecting a
+    second `Mhook_SetHook` on an already-hooked target with a plain
+    `FALSE`, no new error-code API), and a tunable, global thread-suspend
+    retry policy (today's 3-retries/100ms are hardcoded).
+13. **0013** adds `Mhook_SetHooks`/`Mhook_UnhookAll`, a new batch-hooking
+    API installing/removing N hooks under a single suspend-all/resume-all
+    pass — big enough to warrant its own milestone and its own explicit,
+    all-or-nothing partial-failure-semantics decision.
+
 ## Milestones
 
 | #    | Milestone                                                      | Spec                                                       | Status                                                         |
@@ -113,9 +149,12 @@ then demonstrate it, in dependency order:
 | 0002 | C++20 Toolchain and Quality-Gate Baseline                      | [plan.md](./0002-cxx20-toolchain-baseline/plan.md)          | [status.md](./0002-cxx20-toolchain-baseline/status.md)          |
 | 0003 | Test Infrastructure Foundation                                 | [plan.md](./0003-test-infrastructure-foundation/plan.md)    | [status.md](./0003-test-infrastructure-foundation/status.md)   |
 | 0004 | disasm-pp C++20 Wrapper Library                                | [plan.md](./0004-disasm-pp-wrapper-library/plan.md)         | [status.md](./0004-disasm-pp-wrapper-library/status.md)        |
-| 0005 | mhook Core Engine C++20 Rewrite                                | [plan.md](./0005-mhook-core-engine-rewrite/plan.md)         | [status.md](./0005-mhook-core-engine-rewrite/status.md)        |
+| 0005 | mhook Core Engine Rewrite with Complete Test Coverage and CI Pipeline | [plan.md](./0005-mhook-core-engine-rewrite/plan.md)         | [status.md](./0005-mhook-core-engine-rewrite/status.md)        |
 | 0006 | mhook Public API: C and C++20 Interfaces                       | [plan.md](./0006-mhook-public-api/plan.md)                 | [status.md](./0006-mhook-public-api/status.md)                 |
 | 0007 | mhook-test-app Modernization and End-to-End Test               | [plan.md](./0007-test-app-and-e2e/plan.md)                 | [status.md](./0007-test-app-and-e2e/status.md)                 |
-| 0008 | Continuous Integration Pipeline                                | [plan.md](./0008-ci-pipeline/plan.md)                       | [status.md](./0008-ci-pipeline/status.md)                      |
+| 0008 | CI Quality Gates                                               | [plan.md](./0008-ci-pipeline/plan.md)                       | [status.md](./0008-ci-pipeline/status.md)                      |
 | 0009 | Documentation: Architecture and Multi-Language Examples        | [plan.md](./0009-documentation-and-examples/plan.md)        | [status.md](./0009-documentation-and-examples/status.md)       |
 | 0010 | Cross-Language Worked Examples and a Flagship Demo             | [plan.md](./0010-cross-language-worked-examples/plan.md)    | [status.md](./0010-cross-language-worked-examples/status.md)   |
+| 0011 | Diagnostics and Operational Visibility                         | [plan.md](./0011-diagnostics-and-operational-visibility/plan.md) | [status.md](./0011-diagnostics-and-operational-visibility/status.md) |
+| 0012 | Hook Placement Safety and Performance                          | [plan.md](./0012-hook-placement-safety-and-performance/plan.md) | [status.md](./0012-hook-placement-safety-and-performance/status.md) |
+| 0013 | Batch Hooking API                                              | [plan.md](./0013-batch-hooking-api/plan.md)                 | [status.md](./0013-batch-hooking-api/status.md)                |
