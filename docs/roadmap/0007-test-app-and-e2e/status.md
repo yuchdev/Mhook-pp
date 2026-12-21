@@ -5,7 +5,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
 | 01.0 | Rename project to Mhook++ and repository to Mhook-pp | ✅ Complete | ✅ |
-| 02.0 | Port the demo app to C++20 under the new layout | ⬜ Not started | ⬜ |
+| 02.0 | Port the demo app to C++20 under the new layout | ✅ Complete | ✅ |
 | 03.0 | Scriptable end-to-end harness mode | ⬜ Not started | ⬜ |
 
 ## Notes & decisions
@@ -28,11 +28,21 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 **Tests / gate:** Comment-only hunks confirmed in the source diff; no CMake, identifier, namespace, macro, path or `#include` change. Built with VS 2022, Debug, x64, before (`bcd1850`) and after. `dumpbin /disasm` of `disasm.lib`, `disasm-pp.lib`, `mhook.lib` and `mhook-test-app.exe` is identical. No new warnings: the only warnings are MSB8029, because the scratch build directory is under `%TEMP%`. Public symbols (`Mhook_SetHook`, `Mhook_Unhook`, `mhook::Hook`, `mhook::SetHook`) and the targets (`disasm`, `disasm-pp`, `mhook`, `mhook-test-app`) are unchanged.
 
-### Story 02.0 - Port the demo app to C++20 under the new layout (⬜ Not started)
+### Story 02.0 - Port the demo app to C++20 under the new layout (✅ 2026-12-21)
 
-**Delivered:** Not yet — see [README.md](02.0-port-demo-app-cxx20/README.md) for planned scope.
+**Delivered:**
+- `mhook-test-app/src/demo.cpp` with `include/mhook-test-app/demo.h`: the demo, as `mhook_test_app::runDemo()`. All five hooks (NtOpenProcess, SelectObject, getaddrinfo, HeapAlloc, NtClose) are installed through `mhook::SetHook`. Each `mhook::Hook` is scoped to the `if` block that used to end in `Mhook_Unhook`, so unhook timing is unchanged and no call site falls back to the C ABI. Hook order, targets and printed lines are the same as before.
+- `mhook-test-app/include/mhook-test-app/native_api.h` holds:
+  - the hooked functions' signatures;
+  - `resolveExport`;
+  - `HookSlot<Fn>`, a PVOID slot with a typed `function()` accessor, which replaces the old `(PVOID*)&fnptr` type-pun;
+  - the `WinsockSession` RAII pair (WSAStartup/WSACleanup).
+- `mhook-test-app/src/mhook-test-application.cpp` is now only `main`.
+- `CMakeLists.txt` adds a PRIVATE include directory for `include/`; there is no new target.
+- Kept on purpose: `printf`, not iostreams. The HeapAlloc hook prints every heap allocation, so a different output path would change which lines appear.
+- Behaviour-neutral fixes: the getaddrinfo result is now freed (`freeaddrinfo`), and `WSACleanup` runs only after a successful `WSAStartup`. DWORD values print with `%lu`, not `%d`/`%u`, which gives the same output and is correct for GCC `-Wformat` too.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:** VS 2022 Debug, built `mhook-test-app` on x64 and Win32: 0 errors, and no warnings except MSB8029 (scratch build directory under `%TEMP%`) under `/W4 /WX`. The no-argument output was normalized with `.claude/state/0001-baseline/normalize.sh` from the milestone-0001 baseline; it masks PIDs, handles and pointers, the only run-variant fields. The result is identical to `baseline-x64.norm` and `baseline-Win32.norm` (40 lines each), and the exit code is 0.
 
 ### Story 03.0 - Scriptable end-to-end harness mode (⬜ Not started)
 

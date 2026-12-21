@@ -3,6 +3,8 @@ set(TARGET mhook-test-app)
 file(GLOB SOURCES src/*.cpp include/mhook-test-app/*.h)
 
 add_executable(${TARGET} ${SOURCES})
+# Demo-local headers, included as <mhook-test-app/...>.
+target_include_directories(${TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 target_link_libraries(${TARGET} mhook ws2_32)
 add_dependencies(${TARGET} mhook)

@@ -1,7 +1,7 @@
 # Story 02.0 - Port the demo app to C++20 under the new layout
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Milestone 0006 (needs the finalized `include/mhook/mhook.h` C ABI and `include/mhook/mhook.hpp` C++20 RAII wrapper to build against) — see [docs/roadmap/0006-mhook-public-api/plan.md](/docs/roadmap/0006-mhook-public-api/plan.md)
 
 ## Scope
@@ -12,9 +12,9 @@ This story rewrites `mhook-test-app/src/mhook-test-application.cpp` (the 224-lin
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Rewrite the test app in C++20](01-rewrite-test-app-cxx20.md) | ⬜ Not started | 02 |
-| 02 | [Preserve manual demo mode behavior](02-preserve-manual-demo-mode.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Rewrite the test app in C++20](01-rewrite-test-app-cxx20.md) | ✅ Complete | 02 |
+| 02 | [Preserve manual demo mode behavior](02-preserve-manual-demo-mode.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

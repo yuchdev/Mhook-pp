@@ -1,7 +1,7 @@
 # 02 - Preserve manual demo mode behavior
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 
