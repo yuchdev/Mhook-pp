@@ -100,7 +100,7 @@ Scratch data produced by `disassembleAndSkip` for one hook operation (were `MHOO
 | `gHooks` | List of trampolines currently in use (was `g_pHooks`). |
 | `gFreeList` | Pre-carved trampolines available for new hooks (was `g_pFreeList`). |
 
-There is no hook counter (`g_nHooksInUse` was removed) and no global thread-handle array: the suspended threads are a `std::vector` owned by the calling `Mhook_*` function (§6).
+There is no hook counter (`g_nHooksInUse` was removed) and no global thread-handle array: the suspended threads are stored in a preallocated array owned by the calling `Mhook_*` function (§6).
 
 ## 4. `Mhook_SetHook` step by step
 
@@ -145,10 +145,10 @@ Allocating a tiny `VirtualAlloc` region per hook is wasteful, and on x64 the tra
 
 Overwriting code that another thread is executing can crash the process, so every patch is done with the rest of the process frozen.
 
-- **`suspendOtherThreads(api, patch_range)`** raises the current thread to `THREAD_PRIORITY_TIME_CRITICAL`, snapshots the process's threads with Toolhelp, and calls `suspendOneThread` for each thread except the caller. It walks the snapshot twice (count, then suspend). Every thread seen in the second pass is attempted, even if more appeared than were counted. It returns a `SuspendAllResult`: a `std::vector<SuspendedThread>` the caller owns, plus the original BOOL result.
+- **`suspendOtherThreads(api, patch_range)`** raises the current thread to `THREAD_PRIORITY_TIME_CRITICAL`, snapshots the process's threads with Toolhelp, and calls `suspendOneThread` for each thread except the caller. It walks the snapshot twice (count, then suspend), stopping if the second pass would exceed the count. It returns a `SuspendAllResult`: a preallocated array of `SuspendedThread` slots and a used count, plus the original BOOL result.
 - **`suspendOneThread`** opens the thread, suspends it and reads its instruction pointer (`Eip`/`Rip`). If the IP lies inside the bytes about to be patched, it resumes the thread, sleeps 100 ms (`api.sleep`) and suspends it again, up to `cSuspendRetryCount` = 3 times. After that the thread is given up on: it is resumed and left out. It reports a `SuspendOutcome` (`Suspended`, `OpenFailed`, `SuspendFailed`, `GivenUp`). Thread handles are held in the move-only RAII `UniqueHandle`.
 - **Failures are tolerated.** A thread that cannot be opened or suspended is skipped, and the return value of `suspendOtherThreads` is ignored by its callers. The bet, inherited from the original: such failures are rare, and so is a thread being in the wrong place. A failing `getThreadContext` is also tolerated: the thread stays suspended and counts as suspended.
-- **`resumeOtherThreads`** resumes and closes every kept handle in order, then empties the vector. The vector is a local of the calling `Mhook_*` function, not a global array. Because it is a `std::vector`, the second-pass overflow of the original fixed-size handle array (more threads appearing between passes than were counted) cannot occur.
+- **`resumeOtherThreads`** resumes and closes every kept handle in order, then resets the used count. The array is owned by the calling `Mhook_*` function, not global. It is allocated before suspension and accessed without checked-container operations until every thread is resumed; the second pass is bounded by the allocated size.
 
 The critical section serialises concurrent `Mhook_*` calls. It does not stop other code from calling a function while it is being hooked — that is what thread suspension is for.
 
@@ -189,5 +189,5 @@ Unit tests substitute `FakeWin32Api` (`mhook/tests/`), which has an opt-in memor
 
 - **Free-list overwrite in `TrampolineAlloc` (formerly §9).** `g_pFreeList` used to be overwritten by the result of `BlockAlloc`, so a failed allocation dropped every entry on the old list. `trampolineAlloc` now leaves `gFreeList` unchanged on failure.
 - **Missing back-pointer on splice.** When new entries were spliced in front of the free list, the old head's `pPrevTrampoline` was not updated. It now points at the new block's last entry.
-- **Handle-array overflow between thread-snapshot passes.** The old fixed-size `g_hThreadHandles` array could be overrun when more threads appeared between the count pass and the suspend pass. The caller-owned vector removes this.
+- **Handle-array overflow between thread-snapshot passes.** The old fixed-size `g_hThreadHandles` array could be overrun when more threads appeared between the count pass and the suspend pass. The caller-owned array is bounded by the count from the first pass.
 - **Unbounded disassembler reads and the 15-prefix abort.** `mhook` no longer calls `disasm` directly. `disasmpp::Decode`'s 15-byte input cap keeps the vendored disassembler's always-on prefix-run assert unreachable, and `decodableCodeSize` keeps the decode span inside readable memory.

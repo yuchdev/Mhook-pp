@@ -57,7 +57,7 @@ TEST(TrampolineStructTests, CodeBuffersAreExactlyMaxCodeBytesLong)
 TEST(TrampolineStructTests, ZeroFilledStorageEqualsDefaultState)
 {
     Trampoline from_zeroes;
-    std::memset(&from_zeroes, 0, sizeof(from_zeroes));
+    std::memset(static_cast<void*>(&from_zeroes), 0, sizeof(from_zeroes));
     const Trampoline defaulted {};
     EXPECT_EQ(from_zeroes.pSystemFunction, defaulted.pSystemFunction);
     EXPECT_EQ(from_zeroes.cbOverwrittenCode, defaulted.cbOverwrittenCode);

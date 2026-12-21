@@ -34,11 +34,11 @@
 #include <cstdint>
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <span>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 #include <mhook/win32_api.h>
 
@@ -653,9 +653,29 @@ struct SuspendedThread
 /// @brief What suspendOtherThreads() returns.
 struct SuspendAllResult
 {
+    SuspendAllResult() noexcept = default;
+    SuspendAllResult(const SuspendAllResult&) = delete;
+    SuspendAllResult& operator=(const SuspendAllResult&) = delete;
+    SuspendAllResult(SuspendAllResult&& other) noexcept
+        : threads {std::move(other.threads)}
+        , thread_count {std::exchange(other.thread_count, 0)}
+        , succeeded {std::exchange(other.succeeded, false)}
+    {
+    }
+    SuspendAllResult& operator=(SuspendAllResult&& other) noexcept
+    {
+        if (this != &other) {
+            threads = std::move(other.threads);
+            thread_count = std::exchange(other.thread_count, 0);
+            succeeded = std::exchange(other.succeeded, false);
+        }
+        return *this;
+    }
+
     /// The threads left suspended, in enumeration order; the caller owns them
     /// and must pass them to resumeOtherThreads().
-    std::vector<SuspendedThread> threads;
+    std::unique_ptr<SuspendedThread[]> threads;
+    std::size_t thread_count = 0;  ///< Number of occupied slots.
     /// The original SuspendOtherThreads' BOOL result: false if the snapshot
     /// failed, no other thread of the process was counted, or the handle list
     /// could not be allocated; true otherwise, even if individual threads were
@@ -701,15 +721,13 @@ struct SuspendAllResult
  * and keeps the Suspended ones; every other outcome is tolerated. Then the
  * snapshot is closed and the priority restored.
  *
- * Every thread seen in the second pass is attempted, even if more threads
- * appear than the first pass counted. The original wrote past the end of its
- * first-pass-sized array in that case (ruling D15); the vector removes that.
+ * The first pass bounds the preallocated array. If the second pass sees more
+ * threads than counted, it stops once that array is full (ruling D15).
  *
  * If the result is not succeeded, resumeOtherThreads() is called on the (then
- * empty) list, as the original did; it only toggles the priority. If growing
- * the list throws std::bad_alloc (the original's malloc failure), every thread
- * suspended so far is resumed and closed, and an empty, not-succeeded result
- * is returned. No exception escapes.
+ * empty) list, as the original did; it only toggles the priority. If allocating
+ * the array fails, no threads are suspended and a not-succeeded result is
+ * returned. No exception escapes.
  *
  * @param api         Seam for the Toolhelp calls and, through suspendOneThread(),
  *                    the thread-control calls.
@@ -728,9 +746,9 @@ struct SuspendAllResult
  * empty, as before. Resume failures are ignored.
  *
  * @param api     Seam for resumeThread.
- * @param threads Threads from suspendOtherThreads(); empty on return.
+ * @param result Result from suspendOtherThreads(); its thread count is zero on return.
  */
-void resumeOtherThreads(IWin32Api& api, std::vector<SuspendedThread>& threads) noexcept;
+void resumeOtherThreads(IWin32Api& api, SuspendAllResult& result) noexcept;
 
 /// @}
 

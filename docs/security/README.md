@@ -80,7 +80,7 @@ for point-in-time reviews.
 >   separate stores, so an unsuspended thread can execute a half-written jump.
 >   CWE-362. (Milestone 0005 fixed one related defect: the fixed-size handle array could be
 >   overrun when more threads appeared between the two snapshot passes; the suspended
->   threads are now a caller-owned `std::vector`.)
+>   threads are now stored in a caller-owned preallocated array.)
 > - **Tampering - unchecked trampoline buffer bounds (proposed LOW, verify).** The
 >   relocated prologue plus the jump back must fit in `codeTrampoline[32]`. This is not
 >   checked at runtime (`ARCHITECTURE.md` §9). The adjacent `codeUntouched` and the next

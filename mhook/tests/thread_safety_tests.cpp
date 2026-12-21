@@ -75,11 +75,11 @@ FakeWin32Api::FakeThread clearThread(DWORD thread_id)
 }
 
 /// Thread ids of @p threads, in order.
-std::vector<DWORD> idsOf(const std::vector<detail::SuspendedThread>& threads)
+std::vector<DWORD> idsOf(const detail::SuspendAllResult& result)
 {
     std::vector<DWORD> ids;
-    for (const detail::SuspendedThread& thread : threads) {
-        ids.push_back(thread.thread_id);
+    for (std::size_t i = 0; i < result.thread_count; ++i) {
+        ids.push_back(result.threads[i].thread_id);
     }
     return ids;
 }
@@ -122,13 +122,13 @@ protected:
             if (_attempt.handle) {
                 _api->resumeThread(_attempt.handle.get());
             }
-            detail::resumeOtherThreads(*_api, _result.threads);
+            detail::resumeOtherThreads(*_api, _result);
             for (const DWORD thread_id : _thread_ids) {
                 EXPECT_EQ(_api->suspendCount(thread_id), 0) << "thread " << thread_id << " left suspended";
             }
         }
         _attempt.handle.reset();
-        _result.threads.clear();
+        _result.threads.reset();
         _api.reset();
         EXPECT_EQ(processHandleCount(), _handles_before) << "handle leak";
         EXPECT_EQ(GetThreadPriority(GetCurrentThread()), _priority_before);
@@ -339,7 +339,7 @@ TEST_F(SuspendOtherThreadsTests, RetriesUntilIpLeavesCollidingRegion)
         api, std::span<const std::byte> {reinterpret_cast<const std::byte*>(code_start), code_len});
 
     EXPECT_TRUE(_result.succeeded);
-    ASSERT_EQ(_result.threads.size(), 1U);
+    ASSERT_EQ(_result.thread_count, 1U);
     EXPECT_EQ(_result.threads[0].thread_id, thread_id);
     EXPECT_EQ(api.getThreadContextCallCount(thread_id), 3);
     EXPECT_EQ(api.suspendCallCount(thread_id), 3);  // initial suspend + 2 retries
@@ -348,9 +348,9 @@ TEST_F(SuspendOtherThreadsTests, RetriesUntilIpLeavesCollidingRegion)
     EXPECT_EQ(api.sleepDurations(), (std::vector<DWORD> {100, 100}));
 
     // The thread stayed suspended; resuming releases it exactly once more.
-    detail::resumeOtherThreads(api, _result.threads);
+    detail::resumeOtherThreads(api, _result);
     EXPECT_EQ(api.resumeCallCount(thread_id), 3);
-    EXPECT_TRUE(_result.threads.empty());
+    EXPECT_EQ(_result.thread_count, 0u);
 }
 
 /// @brief Migrated from suspend_other_threads_mock_test.cpp (ruling D12): a
@@ -371,7 +371,7 @@ TEST_F(SuspendOtherThreadsTests, GivesUpAfterThreeRetries)
     // suspendOtherThreads itself still succeeds; this one thread is resumed
     // and dropped (suspendOneThread's "CAN'T FIX" branch).
     EXPECT_TRUE(_result.succeeded);
-    EXPECT_TRUE(_result.threads.empty());
+    EXPECT_EQ(_result.thread_count, 0u);
     EXPECT_EQ(api.getThreadContextCallCount(thread_id), 4);  // 3 retries, give up on the 4th
     EXPECT_EQ(api.suspendCallCount(thread_id), 4);  // initial suspend + 3 retries
     EXPECT_EQ(api.resumeCallCount(thread_id), 4);  // 3 retries + 1 on giving up
@@ -380,7 +380,7 @@ TEST_F(SuspendOtherThreadsTests, GivesUpAfterThreeRetries)
 
     // The dropped thread is not in the suspended list, so resuming the list
     // does not touch it again.
-    detail::resumeOtherThreads(api, _result.threads);
+    detail::resumeOtherThreads(api, _result);
     EXPECT_EQ(api.resumeCallCount(thread_id), 4);
 }
 
@@ -393,7 +393,7 @@ TEST_F(SuspendOtherThreadsTests, ExcludesCallingThreadFromSuspension)
     _result = detail::suspendOtherThreads(api, patchRange());
 
     EXPECT_TRUE(_result.succeeded);
-    EXPECT_EQ(idsOf(_result.threads), (std::vector<DWORD> {cThreadA, cThreadB}));
+    EXPECT_EQ(idsOf(_result), (std::vector<DWORD> {cThreadA, cThreadB}));
     EXPECT_EQ(api.openThreadCallCount(self), 0);
     EXPECT_EQ(api.suspendCallCount(self), 0);
 }
@@ -408,7 +408,7 @@ TEST_F(SuspendOtherThreadsTests, FailsWhenOnlyCallingThreadIsListed)
     _result = detail::suspendOtherThreads(api, patchRange());
 
     EXPECT_FALSE(_result.succeeded);
-    EXPECT_TRUE(_result.threads.empty());
+    EXPECT_EQ(_result.thread_count, 0u);
     EXPECT_EQ(api.openThreadCallCount(self), 0);
 }
 
@@ -420,7 +420,7 @@ TEST_F(SuspendOtherThreadsTests, FailsWithoutSuspendingWhenNoOtherThreadExists)
     _result = detail::suspendOtherThreads(api, patchRange());
 
     EXPECT_FALSE(_result.succeeded);
-    EXPECT_TRUE(_result.threads.empty());
+    EXPECT_EQ(_result.thread_count, 0u);
     EXPECT_EQ(api.sleepCallCount(), 0);
 }
 
@@ -434,7 +434,7 @@ TEST_F(SuspendOtherThreadsTests, FailsWithoutSuspendingWhenSnapshotFails)
     _result = detail::suspendOtherThreads(api, patchRange());
 
     EXPECT_FALSE(_result.succeeded);
-    EXPECT_TRUE(_result.threads.empty());
+    EXPECT_EQ(_result.thread_count, 0u);
     for (const DWORD thread_id : {cThreadA, cThreadB}) {
         EXPECT_EQ(api.openThreadCallCount(thread_id), 0) << thread_id;
         EXPECT_EQ(api.suspendCallCount(thread_id), 0) << thread_id;
@@ -451,7 +451,7 @@ TEST_F(SuspendOtherThreadsTests, ToleratesOpenThreadFailureOnOneThread)
     _result = detail::suspendOtherThreads(api, patchRange());
 
     EXPECT_TRUE(_result.succeeded);
-    EXPECT_EQ(idsOf(_result.threads), (std::vector<DWORD> {cThreadA, cThreadC}));
+    EXPECT_EQ(idsOf(_result), (std::vector<DWORD> {cThreadA, cThreadC}));
     EXPECT_EQ(api.openThreadCallCount(cThreadB), 1);
     EXPECT_EQ(api.suspendCallCount(cThreadB), 0);
 }
@@ -466,7 +466,7 @@ TEST_F(SuspendOtherThreadsTests, ToleratesSuspendThreadFailureOnOneThread)
     _result = detail::suspendOtherThreads(api, patchRange());
 
     EXPECT_TRUE(_result.succeeded);
-    EXPECT_EQ(idsOf(_result.threads), (std::vector<DWORD> {cThreadA, cThreadC}));
+    EXPECT_EQ(idsOf(_result), (std::vector<DWORD> {cThreadA, cThreadC}));
     EXPECT_EQ(api.suspendCallCount(cThreadB), 1);
     EXPECT_EQ(api.resumeCallCount(cThreadB), 0);
     EXPECT_EQ(api.suspendCount(cThreadB), 0);
@@ -483,7 +483,7 @@ TEST_F(SuspendOtherThreadsTests, IgnoresThreadsOfOtherProcesses)
     _result = detail::suspendOtherThreads(api, patchRange());
 
     EXPECT_TRUE(_result.succeeded);
-    EXPECT_EQ(idsOf(_result.threads), (std::vector<DWORD> {cThreadB}));
+    EXPECT_EQ(idsOf(_result), (std::vector<DWORD> {cThreadB}));
     EXPECT_EQ(api.openThreadCallCount(cThreadA), 0);
 }
 
@@ -497,7 +497,7 @@ TEST_F(SuspendOtherThreadsTests, FailsWhenOnlyOtherProcessesThreadsAreListed)
     _result = detail::suspendOtherThreads(api, patchRange());
 
     EXPECT_FALSE(_result.succeeded);
-    EXPECT_TRUE(_result.threads.empty());
+    EXPECT_EQ(_result.thread_count, 0u);
     EXPECT_EQ(api.openThreadCallCount(cThreadA), 0);
 }
 
@@ -517,8 +517,8 @@ TEST_F(SuspendOtherThreadsTests, SuspendsNoMoreThreadsThanTheCountingPassSaw)
     _result = detail::suspendOtherThreads(api, patchRange());
 
     EXPECT_TRUE(_result.succeeded);
-    EXPECT_EQ(idsOf(_result.threads), (std::vector<DWORD> {cThreadA}));
-    EXPECT_EQ(_result.threads.capacity(), 1u) << "the list must not grow while threads are suspended";
+    EXPECT_EQ(idsOf(_result), (std::vector<DWORD> {cThreadA}));
+    EXPECT_EQ(_result.thread_count, 1u);
     EXPECT_EQ(api.suspendCount(cThreadA), 1);
     for (const DWORD thread_id : {cThreadB, cThreadC}) {
         EXPECT_EQ(api.openThreadCallCount(thread_id), 0) << thread_id;
@@ -534,16 +534,16 @@ TEST_F(ResumeOtherThreadsTests, ResumesAndClosesEveryHandle)
 {
     FakeWin32Api& api = makeApi({clearThread(cThreadA), clearThread(cThreadB)});
     _result = detail::suspendOtherThreads(api, patchRange());
-    ASSERT_EQ(idsOf(_result.threads), (std::vector<DWORD> {cThreadA, cThreadB}));
+    ASSERT_EQ(idsOf(_result), (std::vector<DWORD> {cThreadA, cThreadB}));
     std::vector<HANDLE> handles;
-    for (const detail::SuspendedThread& thread : _result.threads) {
-        handles.push_back(thread.handle.get());
+    for (std::size_t i = 0; i < _result.thread_count; ++i) {
+        handles.push_back(_result.threads[i].handle.get());
     }
     EXPECT_EQ(processHandleCount(), _handles_before + 2);
 
-    detail::resumeOtherThreads(api, _result.threads);
+    detail::resumeOtherThreads(api, _result);
 
-    EXPECT_TRUE(_result.threads.empty());
+    EXPECT_EQ(_result.thread_count, 0u);
     for (const DWORD thread_id : {cThreadA, cThreadB}) {
         EXPECT_EQ(api.resumeCallCount(thread_id), 1) << thread_id;
         EXPECT_EQ(api.suspendCount(thread_id), 0) << thread_id;
@@ -560,10 +560,25 @@ TEST_F(ResumeOtherThreadsTests, EmptyListResumesNothing)
 {
     FakeWin32Api& api = makeApi({clearThread(cThreadA)});
 
-    detail::resumeOtherThreads(api, _result.threads);
+    detail::resumeOtherThreads(api, _result);
 
-    EXPECT_TRUE(_result.threads.empty());
+    EXPECT_EQ(_result.thread_count, 0u);
     EXPECT_EQ(api.resumeCallCount(cThreadA), 0);
+}
+
+/// @brief Transferring a result preserves ownership of every suspended thread.
+TEST_F(ResumeOtherThreadsTests, ResumesThreadsAfterResultIsMoved)
+{
+    FakeWin32Api& api = makeApi({clearThread(cThreadA), clearThread(cThreadB)});
+    auto result = detail::suspendOtherThreads(api, patchRange());
+    _result = std::move(result);
+
+    EXPECT_EQ(result.thread_count, 0u);
+    ASSERT_EQ(idsOf(_result), (std::vector<DWORD> {cThreadA, cThreadB}));
+    detail::resumeOtherThreads(api, _result);
+    EXPECT_EQ(_result.thread_count, 0u);
+    EXPECT_EQ(api.resumeCallCount(cThreadA), 1);
+    EXPECT_EQ(api.resumeCallCount(cThreadB), 1);
 }
 
 }  // namespace

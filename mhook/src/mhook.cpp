@@ -651,17 +651,18 @@ mhook::detail::SuspendAttempt mhook::detail::suspendOneThread(IWin32Api& api,
 //
 // Resumes all previously suspended threads in the current process.
 //=========================================================================
-void mhook::detail::resumeOtherThreads(IWin32Api& api, std::vector<SuspendedThread>& threads) noexcept
+void mhook::detail::resumeOtherThreads(IWin32Api& api, SuspendAllResult& result) noexcept
 {
     // make sure things go as fast as possible
     const TimeCriticalPriority priority;
     // go through our list, and resume & close thread handles
-    for (SuspendedThread& thread : threads) {
+    SuspendedThread* const threads = result.threads.get();
+    for (std::size_t i = 0; i < result.thread_count; ++i) {
+        SuspendedThread& thread = threads[i];
         api.resumeThread(thread.handle.get());
         thread.handle.reset();
     }
-    // clean up
-    threads.clear();
+    result.thread_count = 0;
 }
 
 //=========================================================================
@@ -700,12 +701,13 @@ mhook::detail::SuspendAllResult mhook::detail::suspendOtherThreads(IWin32Api& ap
                 // original's malloc failure.
                 bool allocation_failed = false;
                 try {
-                    result.threads.reserve(other_thread_count);
+                    result.threads = std::make_unique<SuspendedThread[]>(other_thread_count);
                 }
                 catch (const std::bad_alloc&) {
                     allocation_failed = true;
                 }
                 if (!allocation_failed) {
+                    SuspendedThread* const threads = result.threads.get();
                     te.dwSize = sizeof(te);
                     // go through every thread
                     if (api.thread32First(snapshot.get(), &te)) {
@@ -715,8 +717,8 @@ mhook::detail::SuspendAllResult mhook::detail::suspendOtherThreads(IWin32Api& ap
                                 // this pass cannot see more threads than were
                                 // counted. The bound is defensive (ruling D15): the
                                 // original wrote past its buffer in that case; this
-                                // stops instead, and push_back never reallocates.
-                                if (result.threads.size() == other_thread_count) {
+                                // stops instead, and the array never reallocates.
+                                if (result.thread_count == other_thread_count) {
                                     break;
                                 }
                                 // attempt to suspend it
@@ -724,8 +726,8 @@ mhook::detail::SuspendAllResult mhook::detail::suspendOtherThreads(IWin32Api& ap
                                 if (attempt.outcome == SuspendOutcome::Suspended) {
                                     ODPRINTF(
                                         (L"mhooks: suspendOtherThreads: successfully suspended %lu", te.th32ThreadID));
-                                    result.threads.push_back(
-                                        SuspendedThread {std::move(attempt.handle), te.th32ThreadID});
+                                    threads[result.thread_count++] =
+                                        SuspendedThread {std::move(attempt.handle), te.th32ThreadID};
                                 }
                                 else {
                                     ODPRINTF((L"mhooks: suspendOtherThreads: error while suspending thread %lu: %d",
@@ -755,7 +757,7 @@ mhook::detail::SuspendAllResult mhook::detail::suspendOtherThreads(IWin32Api& ap
     }
     if (!result.succeeded) {
         ODPRINTF((L"mhooks: suspendOtherThreads: Had a problem (or not running multithreaded), resuming all threads."));
-        resumeOtherThreads(api, result.threads);
+        resumeOtherThreads(api, result);
     }
     return result;
 }
@@ -773,7 +775,7 @@ namespace
 class ResumeOnScopeExit
 {
 public:
-    ResumeOnScopeExit(mhook::IWin32Api& api, std::vector<mhook::detail::SuspendedThread>& threads) noexcept
+    ResumeOnScopeExit(mhook::IWin32Api& api, mhook::detail::SuspendAllResult& threads) noexcept
         : _api {api}
         , _threads {threads}
     {
@@ -782,14 +784,14 @@ public:
     ResumeOnScopeExit& operator=(const ResumeOnScopeExit&) = delete;
     ~ResumeOnScopeExit()
     {
-        if (!_threads.empty()) {
+        if (_threads.thread_count != 0) {
             mhook::detail::resumeOtherThreads(_api, _threads);
         }
     }
 
 private:
     mhook::IWin32Api& _api;
-    std::vector<mhook::detail::SuspendedThread>& _threads;
+    mhook::detail::SuspendAllResult& _threads;
 };
 
 }  // namespace
@@ -1038,7 +1040,7 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
         // (before the lock is released).
         mhook::detail::SuspendAllResult suspended =
             mhook::detail::suspendOtherThreads(api, std::span<const std::byte> {target, dwInstructionLength});
-        const ResumeOnScopeExit resume_guard {api, suspended.threads};
+        const ResumeOnScopeExit resume_guard {api, suspended};
         // allocate a trampoline structure (TODO: it is pretty wasteful to get
         // VirtualAlloc to grab chunks of memory smaller than 100 bytes)
         pTrampoline = mhook::detail::trampolineAlloc(
@@ -1071,7 +1073,8 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
                     // fix up any IP-relative addressing in the code
                     mhook::detail::fixupIpRelativeAddressing(
                         pTrampoline->codeTrampoline,
-                        pTrampoline->codeTrampoline.data() - static_cast<std::byte*>(pSystemFunction),
+                        static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(pTrampoline->codeTrampoline.data()))
+                            - static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(pSystemFunction)),
                         patchdata);
 
                     DWORD_PTR dwDistance = (PBYTE)pHookFunction < (PBYTE)pSystemFunction
@@ -1140,7 +1143,7 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
             }
         }
         // resume everybody else
-        mhook::detail::resumeOtherThreads(api, suspended.threads);
+        mhook::detail::resumeOtherThreads(api, suspended);
     }
     else {
         ODPRINTF((L"mhooks: disassembly covers fewer than %d bytes (unacceptable)", MHOOK_JMPSIZE));
@@ -1166,7 +1169,7 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
         // the guard resumes the list if it is somehow still non-empty at scope exit
         mhook::detail::SuspendAllResult suspended = mhook::detail::suspendOtherThreads(
             api, std::span<const std::byte> {pTrampoline->pSystemFunction.get(), pTrampoline->cbOverwrittenCode});
-        const ResumeOnScopeExit resume_guard {api, suspended.threads};
+        const ResumeOnScopeExit resume_guard {api, suspended};
         ODPRINTF((L"mhooks: Mhook_Unhook: found struct at %p", pTrampoline));
         DWORD dwOldProtectSystemFunction = 0;
         // make memory writable
@@ -1198,7 +1201,7 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
             ODPRINTF((L"mhooks: Mhook_Unhook: failed VirtualProtect 1: %d", gle()));
         }
         // make the other guys runnable
-        mhook::detail::resumeOtherThreads(api, suspended.threads);
+        mhook::detail::resumeOtherThreads(api, suspended);
     }
     return bRet;
 }
