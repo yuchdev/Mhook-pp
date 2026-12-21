@@ -8,6 +8,7 @@ add_executable(${TARGET}
   hook_placement_tests.cpp
   trampoline_alloc_tests.cpp
   mhook_header_tests.cpp
+  mhook_wrapper_tests.cpp
   # Plain C (milestone 0006, ruling D2): proves mhook.h compiles as C and that
   # the C-linkage symbols link. C is enabled by the root project() defaults.
   mhook_c_abi_check.c

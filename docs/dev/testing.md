@@ -100,6 +100,15 @@ The suite has two test binaries. Each registers one ctest entry per `TEST`.
   Its `CTranslationUnitLinksAndCalls` case calls into `mhook_c_abi_check.c`,
   a plain-C file compiled into `mhook_tests` that includes `mhook.h` and calls
   both functions, which proves the C-linkage symbols link;
+- `mhook_wrapper_tests.cpp` (milestone 0006): the C++20 wrapper `mhook.hpp`
+  (`mhook::Hook`, `mhook::SetHook`). Each test hooks its own local `noinline`
+  function through the real `Mhook_SetHook`/`Mhook_Unhook` and checks
+  ownership by behaviour: calls reach the hook while a `Hook` owns it, and the
+  original code (with the caller's pointer restored) once it is destroyed. It
+  covers move construction, move assignment over an owning `Hook`,
+  self-move-assignment, the empty default state and `HookError::SetHookFailed`
+  for null inputs. It includes `mhook_internal.h` only to compute the address
+  `Mhook_Unhook` writes back (`skipJumps` of the target);
 - `Win32Api.StaticTeardown` (`win32_api_teardown_test.cpp`, a separate
   executable), checking that the default Win32 adapter survives static
   teardown.
