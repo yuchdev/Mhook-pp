@@ -15,8 +15,14 @@ This document describes how the library works internally. For usage see [README.
                                   │  trampolines, patching,   │
                                   │  thread suspension        │
                                   └─────────────┬─────────────┘
+                                                │ disasmpp::Decode:
                                                 │ instruction lengths,
                                                 │ RIP-relative detection
+                                  ┌─────────────▼─────────────┐
+                                  │  disasm-pp (C++20)        │
+                                  │  bounded Decode wrapper   │
+                                  └─────────────┬─────────────┘
+                                                │ wraps
                                   ┌─────────────▼─────────────┐
                                   │  disasm (C)               │
                                   │  Matt Conover's x86/x64   │
@@ -25,10 +31,10 @@ This document describes how the library works internally. For usage see [README.
 ```
 
 - **`mhook/include/mhook/mhook.h`** declares the public API (`Mhook_SetHook`, `Mhook_Unhook`) and defines `_M_IX86_X64` for either supported architecture.
-- **`mhook/src/mhook.cpp`** (~900 lines) holds the whole engine. Everything except the two API functions is `static` (plus two test-only entry points compiled only with `MHOOK_BUILD_TESTS`; see §6).
+- **`mhook/src/mhook.cpp`** (~1200 lines) holds the whole engine. Since milestone 0005 it is C++20: the internals live in `namespace mhook::detail` and are declared, with Doxygen comments, in the private header `mhook/src/mhook_internal.h`, which the unit tests include to call them directly (no test-only hooks). See §3 to §7.
 - **`mhook/include/mhook/win32_api.h`** and **`mhook/src/win32_api.cpp`** define `mhook::IWin32Api`, the seam over the thread-suspension and memory-protection Win32 calls, and its default implementation `mhook::defaultWin32Api()` (see §6).
-- **`disasm-pp/`** (milestone 0004) is a C++20 wrapper over `disasm`: `disasmpp::Decode` takes a `std::span<const std::byte>` and returns `disasmpp::Expected<DecodedInstruction, DecodeError>`. It copies at most 15 input bytes into a zero-padded buffer, so `disasm` never reads past the caller's span and never reaches its prefix-run assert. `mhook.cpp` does not use it yet; milestone 0005's rewrite will.
-- **`disasm/`** is vendored third-party code, unmodified except for two milestone-0004 fixes in `disasm_x86.c` that remove always-on asserts reachable from valid instructions: operands longer than 16 bytes skip the data-reference analysis, and an indirect call through a scale-1 index-only SIB no longer asserts. `mhook.cpp` uses only `InitDisassembler`, `GetInstruction` and `CloseDisassembler`, reading `Length`, `Type`, `OperandCount`, `Operands[]` and `X86.*` fields from the returned `INSTRUCTION`. Most of its size is the opcode tables in `disasm_x86_tables.h`.
+- **`disasm-pp/`** (milestone 0004) is a C++20 wrapper over `disasm`: `disasmpp::Decode` takes a `std::span<const std::byte>` and returns `disasmpp::Expected<DecodedInstruction, DecodeError>`. It copies at most 15 input bytes into a zero-padded buffer, so `disasm` never reads past the caller's span and never reaches its prefix-run assert. Since milestone 0005 it is the only way `mhook` decodes code: `mhook` links `disasm-pp` PUBLIC, `disasm-pp` links `disasm` PRIVATE, and `mhook.cpp` neither includes nor calls `disasm`.
+- **`disasm/`** is vendored third-party code, unmodified except for two milestone-0004 fixes in `disasm_x86.c` that remove always-on asserts reachable from valid instructions: operands longer than 16 bytes skip the data-reference analysis, and an indirect call through a scale-1 index-only SIB no longer asserts. It is reached only through `disasm-pp`. Most of its size is the opcode tables in `disasm_x86_tables.h`.
 - **`mhook-test-app/`** is a demo: it hooks five functions in sequence, calls them, and unhooks. It has no assertions, so you check the console output by eye.
 - **`mhook/tests/`** holds `mhook_tests`, the GoogleTest/ctest unit-test binary (built with `-DMHOOK_BUILD_TESTS=ON`; see `docs/dev/testing.md`).
 
@@ -59,64 +65,66 @@ Hook:        your code ── calls ──► Trampoline:  [instr A][instr B][in
 
 ## 3. Data structures
 
-All state is in `mhook.cpp`.
+All state lives in `mhook.cpp`; the types are declared in `mhook_internal.h` (`namespace mhook::detail`).
 
-### `MHOOKS_TRAMPOLINE`
+### `Trampoline`
 
-One per hooked function. Size is a fixed multiple of three 32-byte code buffers plus pointers.
+One per hooked function (was `MHOOKS_TRAMPOLINE`). It is an implicit-lifetime aggregate: trampolines are carved from zero-filled `VirtualAlloc` blocks and cast in place, so the all-zero bit pattern is the default state. `static_assert`s pin its size (136 bytes on x64, 116 on x86) because the number of trampolines per block depends on it.
 
 | Field | Purpose |
 |---|---|
-| `pSystemFunction` | Address of the real (jump-skipped) target. Non-NULL means the hook was installed. |
+| `pSystemFunction` | `SystemFunctionAddress` of the real (jump-skipped) target. Non-null means the hook was installed. |
 | `cbOverwrittenCode` | Number of bytes replaced at the target (≥ 5). |
-| `pHookFunction` | The user's hook, after `SkipJumps`. |
-| `codeJumpToHookFunction[32]` | "Reverse trampoline": a long jump to the hook, used when the hook is more than 2 GB from the target. |
-| `codeTrampoline[32]` | Copied original instructions plus the jump back. This address is what callers get as the "original" function. |
-| `codeUntouched[32]` | Pristine copy of the original bytes, used by `Mhook_Unhook` to restore. This copy is taken before RIP fix-ups. |
+| `pHookFunction` | `HookFunctionAddress` of the user's hook, after `skipJumps`. |
+| `codeJumpToHookFunction` | `std::array<std::byte, 32>`. "Reverse trampoline": a long jump to the hook, used when the hook is more than 2 GB from the target. |
+| `codeTrampoline` | `std::array<std::byte, 32>`. Copied original instructions plus the jump back. Its address is what callers get as the "original" function (`TrampolineAddress`). |
+| `codeUntouched` | `std::array<std::byte, 32>`. Pristine copy of the original bytes, used by `Mhook_Unhook` to restore. Taken before RIP fix-ups. |
 | `pPrevTrampoline`, `pNextTrampoline` | Links of a doubly linked list. The same fields serve the free list or the in-use list, never both. |
 
-`MHOOKS_MAX_CODE_BYTES` is 32.
+`cMaxCodeBytes` (was `MHOOKS_MAX_CODE_BYTES`) is 32.
 
-### `MHOOKS_PATCHDATA` / `MHOOKS_RIPINFO`
+`SystemFunctionAddress`, `HookFunctionAddress` and `TrampolineAddress` are tagged instances of the one-pointer wrapper `Address<Tag>`. They do not convert into each other, so the three kinds of code address cannot be mixed up without an explicit `get()`.
 
-Scratch data produced by `DisassembleAndSkip` for one hook operation:
+### `PatchData` / `RipInfo`
 
-- `rips[]` (up to `MHOOKS_MAX_RIPS` = 4): for each RIP-relative instruction, the byte offset of its disp32 inside the copied code and the original displacement.
-- `nLimitUp` / `nLimitDown`: the largest positive and most negative target displacement (relative to function start) among those instructions. They narrow the window in which the trampoline may be allocated.
+Scratch data produced by `disassembleAndSkip` for one hook operation (were `MHOOKS_PATCHDATA` / `MHOOKS_RIPINFO`):
 
-### Globals
+- `rips` (a `std::array` of up to `cMaxRips` = 4, with `rip_count` valid entries): for each RIP-relative instruction, the byte offset of its disp32 inside the copied code and the original displacement.
+- `limit_up` / `limit_down`: the largest and smallest (displacement + instruction offset) among those instructions. They narrow the window in which the trampoline may be allocated.
 
-| Global | Role |
+### Global state
+
+| Name | Role |
 |---|---|
-| `g_cs`, `g_bVarsInitialized` | Critical section, lazily initialised in `EnterCritSec`. Every public call holds it, so `SetHook`/`Unhook` are serialised against each other. |
-| `g_pHooks` | List of trampolines currently in use. |
-| `g_pFreeList` | Pre-carved trampolines available for new hooks. |
-| `g_nHooksInUse` | Counter, decremented in `TrampolineFree`. |
-| `g_hThreadHandles`, `g_nThreadHandles` | Handles of the threads suspended for the current operation. |
+| `hookLock()` | Returns the process-wide `CriticalSection` (was `g_cs` / `g_bVarsInitialized` / `EnterCritSec`). Created on first use through a function-local static, so initialisation is thread-safe, and never destroyed, so it works during static teardown. Every public call holds it through `std::scoped_lock`, so `SetHook`/`Unhook` are serialised against each other. |
+| `gHooks` | List of trampolines currently in use (was `g_pHooks`). |
+| `gFreeList` | Pre-carved trampolines available for new hooks (was `g_pFreeList`). |
+
+There is no hook counter (`g_nHooksInUse` was removed) and no global thread-handle array: the suspended threads are stored in a preallocated array owned by the calling `Mhook_*` function (§6).
 
 ## 4. `Mhook_SetHook` step by step
 
-1. **Lock** the global critical section.
-2. **`SkipJumps`** on both target and hook. It follows, recursively:
+1. **Lock** `hookLock()` (a `std::scoped_lock`, held until the function returns).
+2. **`skipJumps`** on both target and hook. It follows, recursively:
    - x86 `mov edi,edi` hot-patch pad and the collapsed `push ebp; mov ebp,esp; pop ebp` frame
    - `FF 25` indirect jumps (absolute pointer on x86, RIP-relative on x64, also with a REX prefix)
    - `E9 rel32` and `EB rel8`
 
-   This reaches the real code behind import thunks and compatibility shims, and it avoids hooking a stub that other code might bypass.
-3. **`DisassembleAndSkip(target, 5, &patchdata)`** decodes instructions until at least `MHOOK_JMPSIZE` (5) bytes are covered. It stops early on `RET`, `BRANCH`, `BRANCHCC`, `CALL` and `CALLCC`. Such instructions cannot be relocated safely (their targets would change), so the result may be shorter than 5, and then the hook fails. On x64 it also:
+   This reaches the real code behind import thunks and compatibility shims, and it avoids hooking a stub that other code might bypass. It has no cycle guard (see §9).
+3. **`decodableCodeSize` and `disassembleAndSkip(code, 5, patchdata)`.** `decodableCodeSize` first limits the span to at most `cMaxCodeBytes` bytes of readable memory at the target (it walks `VirtualQuery` regions, so code that straddles two committed regions still decodes, and an unreadable target makes the hook fail cleanly instead of faulting). `disassembleAndSkip` then decodes through `disasmpp::Decode` until at least `MHOOK_JMPSIZE` (5) bytes are covered, and returns `std::nullopt` if it stops first. It stops early on a decode error and on `Ret`, `Branch`, `ConditionalBranch`, `Call` and `ConditionalCall`. Such instructions cannot be relocated safely (their targets would change), so the hook fails. On x64 it also:
    - recognises `mov`/`lea` with a 64-bit operand and a `[rip+disp32]` source or destination, and records them (supported case);
-   - aborts on any other RIP-relative operand (unsupported case);
-   - stops if more than 4 RIP-relative instructions are found.
-4. **`SuspendOtherThreads`** (see §6).
-5. **`TrampolineAlloc`** gets a trampoline in range (see §5).
-6. **Make memory writable.** `VirtualProtect(PAGE_EXECUTE_READWRITE)` on the target bytes and on the trampoline.
-7. **Build the trampoline.** Copy the original bytes into both `codeUntouched` and `codeTrampoline`, then `EmitJump` back to `target + length`, then `FixupIPRelativeAddressing`, which rewrites each recorded disp32 in the copy as `old_displacement − (trampoline − target)`.
+   - stops on any other RIP-relative operand (unsupported case);
+   - stops if more than `cMaxRips` (4) RIP-relative instructions are found.
+4. **`suspendOtherThreads`** (see §6).
+5. **`trampolineAlloc`** gets a trampoline in range (see §5).
+6. **Make memory writable.** `virtualProtect(PAGE_EXECUTE_READWRITE)` on the target bytes and on the trampoline.
+7. **Build the trampoline.** Copy the original bytes into both `codeUntouched` and `codeTrampoline`, then `EmitJump` back to `target + length`, then `fixupIpRelativeAddressing`, which rewrites each recorded disp32 in the copy as `old_displacement − (trampoline − target)`.
 8. **Patch the target.**
    - If hook and target are within `0x7fff0000` bytes, the target gets a direct 5-byte `jmp rel32` to the hook.
    - Otherwise `codeJumpToHookFunction` gets the long jump to the hook, and the target gets a 5-byte `jmp rel32` to that stub. The trampoline is always within ±2 GB of the target, so the short jump works, and the stub performs the 14-byte x64 absolute jump.
 9. **Finish.** Record `pSystemFunction`, `pHookFunction` and `cbOverwrittenCode`, call `FlushInstructionCache`, and restore the original page protections.
-10. **Publish.** If `pSystemFunction` was set, `*ppSystemFunction = &trampoline->codeTrampoline`. Otherwise the trampoline goes back via `TrampolineFree(…, TRUE)`.
-11. **Resume** the other threads and unlock.
+10. **Publish.** If `pSystemFunction` was set, `*ppSystemFunction = trampoline->codeTrampoline.data()`. Otherwise the trampoline goes back via `trampolineFree(…, true)`.
+11. **Resume** the other threads (`resumeOtherThreads`) and unlock. A scope guard also resumes them if an early exit leaves the list non-empty, before the lock is released.
 
 ### `EmitJump`
 
@@ -128,50 +136,58 @@ Writes the shortest jump that reaches the destination:
 
 Allocating a tiny `VirtualAlloc` region per hook is wasteful, and on x64 the trampoline must also be reachable by a 32-bit displacement. The library therefore pools trampolines.
 
-- **`TrampolineAlloc`** computes `[pLower, pUpper]` around the target. The base window is about ±2 GB (`0x7fff0000` below, `0x7ff80000` above). It is shifted by `nLimitUp`/`nLimitDown` so RIP-relative operands in the copied code still reach their data. It first asks `FindTrampolineInRange` to scan the free list. If nothing fits, `BlockAlloc` is called to create more, then it scans again. On success the trampoline is prepended to `g_pHooks`.
-- **`BlockAlloc`** reserves and commits one block (`max(allocation granularity, 4096)`) as `PAGE_EXECUTE_READWRITE`. It starts at the target address rounded down to the block size and probes outward in a spiral: −1, +1, −2, +2, … blocks, using `VirtualQuery` to skip regions that are not free. The block is carved into `MHOOKS_TRAMPOLINE` entries chained into a free list.
-- **`TrampolineGet`** finds an in-use entry by its `codeTrampoline` address, which is the value the caller holds.
-- **`TrampolineFree`** unlinks from `g_pHooks`. Only a trampoline that was *never used* (failed hook) goes back on the free list. A used trampoline is deliberately leaked: a thread might have a return address inside it, and recycling or freeing it could crash that thread. After an unhook the memory stays allocated but is not reused.
+- **`trampolineAlloc`** computes `(lower, upper)` around the target. The base window is about ±2 GB (`0x7fff0000` below, `0x7ff80000` above), shifted by `limit_up`/`limit_down` so RIP-relative operands in the copied code still reach their data. It first asks `findTrampolineInRange` to take a fitting entry from `gFreeList`. If nothing fits, `blockAlloc` creates more, the new entries are spliced in front of the existing free list (the old head's back-pointer is set to the new block's last entry), and it scans again. On success the trampoline is prepended to `gHooks`. A failed `blockAlloc` leaves `gFreeList` unchanged.
+- **`blockAlloc`** reserves and commits one block (`allocationBlockSize()`: `max(allocation granularity, 4096)`) as `PAGE_EXECUTE_READWRITE`. It starts at the target address rounded down to the block size and probes outward in a spiral: −1, +1, −2, +2, … blocks, using `virtualQuery` to skip regions that are not free. The block is carved into `Trampoline` entries chained in address order; splicing them into the free list is the caller's job.
+- **`trampolineGet`** finds an in-use entry by its `codeTrampoline` address (`TrampolineAddress`), which is the value the caller holds.
+- **`trampolineFree`** unlinks from `gHooks`. Only a trampoline that was *never used* (failed hook) goes back on the free list. A used trampoline is deliberately leaked: a thread might have a return address inside it, and recycling or freeing it could crash that thread. After an unhook the memory stays allocated but is not reused.
 
 ## 6. Thread safety
 
 Overwriting code that another thread is executing can crash the process, so every patch is done with the rest of the process frozen.
 
-- **`SuspendOtherThreads(pbCode, cb)`** raises the current thread to `THREAD_PRIORITY_TIME_CRITICAL`, snapshots the process's threads with Toolhelp, and calls `SuspendOneThread` for each thread except the caller.
-- **`SuspendOneThread`** opens the thread, suspends it and reads its instruction pointer (`Eip`/`Rip`). If the IP lies inside the bytes about to be patched, it resumes the thread, sleeps 100 ms and suspends it again, up to 3 times. After that the thread is given up on: it is resumed and left out.
-- **Failures are tolerated.** A thread that cannot be suspended is ignored (the `bFailed` path is commented out), and the return value of `SuspendOtherThreads` is not checked by its callers. The comments explain the bet: such failures are rare, and so is a thread being in the wrong place.
-- **`ResumeOtherThreads`** resumes and closes every handle that was kept, then frees the handle array.
+- **`suspendOtherThreads(api, patch_range)`** raises the current thread to `THREAD_PRIORITY_TIME_CRITICAL`, snapshots the process's threads with Toolhelp, and calls `suspendOneThread` for each thread except the caller. It walks the snapshot twice (count, then suspend), stopping if the second pass would exceed the count. It returns a `SuspendAllResult`: a preallocated array of `SuspendedThread` slots and a used count, plus the original BOOL result.
+- **`suspendOneThread`** opens the thread, suspends it and reads its instruction pointer (`Eip`/`Rip`). If the IP lies inside the bytes about to be patched, it resumes the thread, sleeps 100 ms (`api.sleep`) and suspends it again, up to `cSuspendRetryCount` = 3 times. After that the thread is given up on: it is resumed and left out. It reports a `SuspendOutcome` (`Suspended`, `OpenFailed`, `SuspendFailed`, `GivenUp`). Thread handles are held in the move-only RAII `UniqueHandle`.
+- **Failures are tolerated.** A thread that cannot be opened or suspended is skipped, and the return value of `suspendOtherThreads` is ignored by its callers. The bet, inherited from the original: such failures are rare, and so is a thread being in the wrong place. A failing `getThreadContext` is also tolerated: the thread stays suspended and counts as suspended.
+- **`resumeOtherThreads`** resumes and closes every kept handle in order, then resets the used count. The array is owned by the calling `Mhook_*` function, not global. It is allocated before suspension and accessed without checked-container operations until every thread is resumed; the second pass is bounded by the allocated size.
 
 The critical section serialises concurrent `Mhook_*` calls. It does not stop other code from calling a function while it is being hooked — that is what thread suspension is for.
 
 ### The `IWin32Api` seam
 
-The suspension and memory-protection calls go through `mhook::IWin32Api` (`mhook/include/mhook/win32_api.h`): `CreateToolhelp32Snapshot`, `Thread32First`/`Thread32Next`, `OpenThread`, `SuspendThread`/`ResumeThread`, `GetThreadContext`, `VirtualProtect`, `VirtualQuery`, `VirtualAlloc` and `VirtualFree` (the last has no call site, since trampoline blocks are never freed). `Mhook_SetHook` and `Mhook_Unhook` take `mhook::defaultWin32Api()` once and pass it down to `SuspendOtherThreads`, `SuspendOneThread`, `ResumeOtherThreads`, `TrampolineAlloc` and `BlockAlloc`. The default implementation forwards every call unchanged. It resolves the three Toolhelp functions with `GetProcAddress` against kernel32, as the file-level globals did before, but on the first `Mhook_*` call rather than at static initialisation. Every other Win32 call (`CloseHandle`, `Sleep`, thread priority, `FlushInstructionCache`, …) is still direct.
+The suspension and memory-protection calls go through `mhook::IWin32Api` (`mhook/include/mhook/win32_api.h`), which has 12 methods: `createToolhelp32Snapshot`, `thread32First`/`thread32Next`, `openThread`, `suspendThread`/`resumeThread`, `getThreadContext`, `sleep`, `virtualProtect`, `virtualQuery`, `virtualAlloc` and `virtualFree` (the last has no call site, since trampoline blocks are never freed). `Mhook_SetHook` and `Mhook_Unhook` take `mhook::defaultWin32Api()` once and pass it down to `decodableCodeSize`, `suspendOtherThreads`, `suspendOneThread`, `resumeOtherThreads`, `trampolineAlloc` and `blockAlloc`. The default implementation forwards every call unchanged. It resolves the three Toolhelp functions with `GetProcAddress` against kernel32 on the first `Mhook_*` call, and a missing export fails like the real function would instead of calling NULL. Every other Win32 call (`CloseHandle`, thread priority, `FlushInstructionCache`, `GetSystemInfo`, …) is still direct.
 
-Unit tests substitute `FakeWin32Api` (`mhook/tests/`) to drive the retry logic above without real threads. They reach the `static` functions through `mhook::test::CallSuspendOtherThreadsForTest` / `CallResumeOtherThreadsForTest`, which are compiled into `mhook.cpp` only when the `mhook` target is built with `MHOOK_BUILD_TESTS`.
+Unit tests substitute `FakeWin32Api` (`mhook/tests/`), which has an opt-in memory model (`virtualQuery`/`virtualAlloc`/`virtualProtect` over fake regions) and failure injection, to drive the retry, allocation and clamping logic without real threads or memory. They call the `mhook::detail` functions directly through `mhook/src/mhook_internal.h`.
 
 ## 7. `Mhook_Unhook`
 
-1. Lock, then find the trampoline from the pointer the caller holds (`TrampolineGet`). If it is not found, the call returns `FALSE` with no change.
+1. Lock, then find the trampoline from the pointer the caller holds (`trampolineGet`). If it is not found, the call returns `FALSE` with no change.
 2. Suspend other threads, using the target address and `cbOverwrittenCode` as the protected range.
 3. Make the target writable and copy `codeUntouched` back over the patched bytes.
 4. Flush the instruction cache, restore protection, set `*ppHookedFunction = pSystemFunction` (the caller's pointer is the original function again).
-5. `TrampolineFree(…, FALSE)`: unlink only, memory not recycled (see §5).
+5. `trampolineFree(…, false)`: unlink only, memory not recycled (see §5).
 6. Resume threads, unlock.
 
 ## 8. Platform notes
 
-- The code supports `_M_IX86` and `_M_X64` only. `SkipJumps`, `EmitJump` and the trampoline sizing refuse to compile elsewhere (`#error unsupported platform`).
-- RIP-relative handling is compiled only for x64. On x86 `FixupIPRelativeAddressing` is a no-op because x86 has no RIP addressing.
+- The code supports `_M_IX86` and `_M_X64` only. `skipJumps`, `EmitJump`, `fixupIpRelativeAddressing` and the trampoline sizing refuse to compile elsewhere (`#error unsupported platform`).
+- RIP-relative handling is compiled only for x64. On x86 `fixupIpRelativeAddressing` is a no-op because x86 has no RIP addressing, and `disassembleAndSkip` runs no IP-relative logic.
 - Debug builds define `ODPRINTF`, which formats with `vsnprintf`-style helpers and sends output to `OutputDebugString`. Release builds compile it away.
-- `mhook.cpp` uses `assert`, `max`, `malloc`/`free` and Toolhelp types, so it needs the Windows SDK headers and `<tlhelp32.h>` available through its includes.
+- `mhook.cpp` builds as C++20 with warnings as errors, and needs the Windows SDK headers including `<tlhelp32.h>`. `mhook` no longer includes any `disasm` header.
 
 ## 9. Known limitations and caveats
 
 - **Prologue shape.** The first branch/call/return before byte 5 blocks hooking. Only `mov`/`lea` with `[rip+disp32]` are relocated on x64.
-- **Copy buffer size.** `codeTrampoline` is 32 bytes. The copied bytes plus a 14-byte jump must fit, which is true for typical prologues but is not checked at runtime.
+- **Copy buffer size.** The three code buffers are `cMaxCodeBytes` (32) bytes. The copied bytes plus a 14-byte jump must fit, which is true for typical prologues but is not checked at runtime. The 14-byte long-jump form overflows the buffer for a copied prologue longer than 18 bytes; this is reachable only if `trampolineAlloc`'s ±2 GB window were violated (open, from milestone 0005 review).
 - **Leaked trampolines.** Unhooked trampolines are never reused or freed (by design, see §5).
-- **Free-list handling in `TrampolineAlloc`.** `g_pFreeList` is overwritten by the result of `BlockAlloc`. If the call fails it becomes NULL, which drops entries that were on the old list.
+- **No cycle guard in `skipJumps`.** Stubs that jump to each other (or `EB FE`) recurse without end, as in the original, and it reads target memory without checking that it is readable (open).
+- **Hardcoded RIP offset.** `disassembleAndSkip` records an x64 RIP-relative instruction's disp32 at instruction offset + 3 (REX + opcode + ModRM). That is wrong if a legacy prefix precedes the REX byte, because `disasm-pp` does not expose the displacement's real byte position (open).
 - **Suspension is best effort.** Threads that cannot be suspended are ignored, and threads created after the snapshot are not suspended.
 - **No duplicate detection.** Hooking an already-hooked function is not specifically handled.
 - **Same-process only.** No injection facilities are provided.
+
+### Fixed in milestone 0005
+
+- **Free-list overwrite in `TrampolineAlloc` (formerly §9).** `g_pFreeList` used to be overwritten by the result of `BlockAlloc`, so a failed allocation dropped every entry on the old list. `trampolineAlloc` now leaves `gFreeList` unchanged on failure.
+- **Missing back-pointer on splice.** When new entries were spliced in front of the free list, the old head's `pPrevTrampoline` was not updated. It now points at the new block's last entry.
+- **Handle-array overflow between thread-snapshot passes.** The old fixed-size `g_hThreadHandles` array could be overrun when more threads appeared between the count pass and the suspend pass. The caller-owned array is bounded by the count from the first pass.
+- **Unbounded disassembler reads and the 15-prefix abort.** `mhook` no longer calls `disasm` directly. `disasmpp::Decode`'s 15-byte input cap keeps the vendored disassembler's always-on prefix-run assert unreachable, and `decodableCodeSize` keeps the decode span inside readable memory.

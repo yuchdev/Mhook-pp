@@ -161,13 +161,13 @@ message is the only thing you pay to carry forward.
 implementation when the task changes any of the following (all in `mhook/src/mhook.cpp`
 unless noted):
 
-- memory protection or allocation (`VirtualProtect`, `VirtualAlloc` in `BlockAlloc`, the
+- memory protection or allocation (`VirtualProtect`, `VirtualAlloc` in `blockAlloc`, the
   `PAGE_EXECUTE_READWRITE` trampoline pool);
 - code emission or patching (`EmitJump`, the write path of `Mhook_SetHook`/`Mhook_Unhook`,
-  `FixupIPRelativeAddressing`);
-- decoding of target bytes (`SkipJumps`, `DisassembleAndSkip`, or anything in
+  `fixupIpRelativeAddressing`);
+- decoding of target bytes (`skipJumps`, `disassembleAndSkip`, or anything in
   `disasm/`);
-- thread suspension (`SuspendOtherThreads`, `SuspendOneThread`).
+- thread suspension (`suspendOtherThreads`, `suspendOneThread`).
 
 It writes its threat model to `docs/security/YYYY-MM-DD-<feature>.md`. A BLOCK verdict
 stops the loop.

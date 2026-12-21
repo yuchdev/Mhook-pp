@@ -74,15 +74,26 @@ ctest --test-dir build -C Debug --output-on-failure
 
 The suite has two test binaries. Each registers one ctest entry per `TEST`.
 
-`mhook_tests` (`mhook/tests/`):
+`mhook_tests` (`mhook/tests/`) calls the `mhook::detail` internals directly:
 
-- `Smoke.TrueIsTrue`, a placeholder proving the harness runs end to end;
-- `SuspendOtherThreadsMock.RetriesUntilIpLeavesCollidingRegion` and
-  `SuspendOtherThreadsMock.GivesUpAfterThreeRetries`, which drive
-  `mhook.cpp`'s thread-suspension retry logic through a fake Win32 API (see
-  "Mocking the Win32 API" below). Each retry sleeps a real 100 ms, so these
-  take a few hundred milliseconds;
-- `Win32Api.StaticTeardown`, checking that the default Win32 adapter survives static
+- `smoke_test.cpp`, a placeholder proving the harness runs end to end;
+- `trampoline_struct_tests.cpp`: the `Trampoline` default state, buffer sizes
+  and zeroed-storage equivalence, the non-convertible `Address<Tag>` types,
+  and `CriticalSection`;
+- `hook_placement_tests.cpp`: `skipJumps`, `disassembleAndSkip` (including the
+  x64 RIP-relative cases and early-stop categories) and
+  `fixupIpRelativeAddressing`;
+- `trampoline_alloc_tests.cpp`: `decodableCodeSize` region clamping,
+  `blockAlloc`'s spiral search, `trampolineAlloc`
+  with the free list (including regression tests for the two free-list bugs
+  fixed in milestone 0005), `trampolineGet` and `trampolineFree`;
+- `thread_safety_tests.cpp`: `suspendOneThread`, `suspendOtherThreads` and
+  `resumeOtherThreads` through the fake Win32 API (see "Mocking the Win32
+  API" below): the retry and give-up paths, failed snapshots, zero threads,
+  failed suspends and resumes in teardown. Retries are driven through
+  `IWin32Api::sleep`, so they cost no real time;
+- `Win32Api.StaticTeardown` (`win32_api_teardown_test.cpp`, a separate
+  executable), checking that the default Win32 adapter survives static
   teardown.
 
 `disasm_pp_tests` (`disasm-pp/tests/`):
@@ -100,8 +111,8 @@ The suite has two test binaries. Each registers one ctest entry per `TEST`.
   - The two security regressions for the input cap are included.
   - Run it under `MHOOK_ENABLE_ASAN` to check for out-of-bounds reads.
 
-Real `mhook` regression tests arrive with the core engine rewrite (milestone
-0005 onward).
+The `mhook` regression tests arrived with the core engine rewrite (milestone
+0005).
 
 `mhook/tests/CMakeLists.txt` defines `mhook_tests` and is added by
 `mhook/CMakeLists.txt` only when `MHOOK_BUILD_TESTS=ON`. Its cases are
@@ -114,7 +125,7 @@ in the root `CMakeLists.txt`, and covers every subdirectory added after it.
 
 `mhook.cpp` makes its thread-suspension and memory-protection calls
 (Toolhelp enumeration, `OpenThread`, `SuspendThread`/`ResumeThread`,
-`GetThreadContext`, `VirtualProtect`/`VirtualQuery`/`VirtualAlloc`/`VirtualFree`)
+`GetThreadContext`, `Sleep`, `VirtualProtect`/`VirtualQuery`/`VirtualAlloc`/`VirtualFree`)
 through `mhook::IWin32Api` (`mhook/include/mhook/win32_api.h`). The library
 always uses `mhook::defaultWin32Api()`, which forwards to the real API; a test
 passes its own implementation instead. See `ARCHITECTURE.md` §6.
@@ -123,13 +134,17 @@ passes its own implementation instead. See `ARCHITECTURE.md` §6.
   with scripted fake threads (an id plus the instruction pointer each
   `GetThreadContext` reports) and per-thread call counters. It hands out real
   event handles because `mhook.cpp` closes them with the real `CloseHandle`.
-  Its `VirtualQuery`/`VirtualAlloc` fail, so it does not model allocation.
-- The functions under test are `static`. `mhook/tests/mhook_test_hooks.h`
-  declares test-only entry points (`mhook::test::CallSuspendOtherThreadsForTest`,
-  `CallResumeOtherThreadsForTest`). They are compiled into `mhook.cpp` only
-  when the `mhook` target gets the `MHOOK_BUILD_TESTS` compile definition,
-  which `mhook/CMakeLists.txt` adds when the option is on. A library built
-  with tests on therefore contains these two extra symbols.
+  It also has an opt-in memory model (fake regions answering `VirtualQuery`,
+  `VirtualAlloc` and `VirtualProtect`) and failure injection; without the
+  memory model, `VirtualQuery`/`VirtualAlloc` fail.
+- The functions under test are declared in the private header
+  `mhook/src/mhook_internal.h` (`namespace mhook::detail`, external linkage);
+  `mhook_tests` has `mhook/src` on its include path and calls them directly,
+  for example `mhook::detail::suspendOtherThreads`. The `mhook` library is
+  compiled identically whether or not `MHOOK_BUILD_TESTS` is on.
+- `IWin32Api::sleep` is part of the seam, so `FakeWin32Api` records each
+  call (`sleepCallCount()`, `sleepDurations()`) and a suspend retry costs no
+  real time.
 - For strict call-expectation tests, GoogleMock (`GTest::gmock`) is linked
   too: a `MOCK_METHOD`-based `IWin32Api` works the same way.
 

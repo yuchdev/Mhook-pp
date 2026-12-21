@@ -84,7 +84,7 @@ same. Compare ASan runs with each other, not with a non-ASan baseline.
 
 ASan is especially relevant to `mhook.cpp`'s thread-suspension and
 trampoline-allocation code (see `ARCHITECTURE.md` §5 and §6). Milestone 0003's
-`IWin32Api` mocking seam and milestone 0005's rewrite will exercise that code
+`IWin32Api` mocking seam and milestone 0005's rewrite exercise that code
 under mock-driven unit tests. Running those tests in an ASan Debug build is the
 intended way to catch a memory-safety regression early.
 

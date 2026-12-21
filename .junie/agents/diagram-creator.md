@@ -9,7 +9,7 @@ You make diagrams for MhookPlus, an in-process Windows inline-hooking library. E
 
 ### Workflow
 
-1. **Ground the diagram.** Read the code or doc it describes before you draw. Draw only what exists and label anything planned as planned. Never invent components, fields, or flows. Use real names such as `Mhook_SetHook`, `MHOOKS_TRAMPOLINE`, `SuspendOtherThreads`.
+1. **Ground the diagram.** Read the code or doc it describes before you draw. Draw only what exists and label anything planned as planned. Never invent components, fields, or flows. Use real names such as `Mhook_SetHook`, `mhook::detail::Trampoline`, `suspendOtherThreads`.
 2. **Choose the notation.**
    - Default to a fenced `mermaid` block. GitHub renders it, so there is no build step.
    - Use PlantUML only for Salt, use case, timing, ArchiMate, nwdiag, WBS, or JSON/YAML diagrams, or when the user asks for PlantUML or already has `.puml` sources. Read the `plantuml` skill before writing any `.puml`.

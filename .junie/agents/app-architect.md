@@ -9,38 +9,39 @@ You are the architect for MhookPlus. MhookPlus is a Windows-only (x86/x64) in-pr
 
 **Subsystems**
 - `mhook/include/mhook/mhook.h` holds the entire public API: `BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction)` and `BOOL Mhook_Unhook(PVOID *ppHookedFunction)`. It also defines `_M_IX86_X64`.
-- `mhook/src/mhook.cpp` is the whole engine. Everything except the two API functions is `static`:
-  - jump following (`SkipJumps`)
-  - prologue measurement (`DisassembleAndSkip`)
+- `mhook/src/mhook.cpp` is the whole engine. Since milestone 0005 everything except the two API functions lives in `namespace mhook::detail` (private header `mhook/src/mhook_internal.h`, included by the unit tests), apart from the file-local `EmitJump`:
+  - jump following (`skipJumps`)
+  - prologue measurement (`disassembleAndSkip`)
   - `EmitJump`
-  - RIP fix-up (`FixupIPRelativeAddressing`)
-  - the trampoline pool (`BlockAlloc`, `TrampolineAlloc`, `FindTrampolineInRange`, `TrampolineGet`, `TrampolineFree`, `ListPrepend`/`ListRemove`)
-  - thread freezing (`SuspendOtherThreads`, `SuspendOneThread`, `ResumeOtherThreads`)
-- `disasm/` is Matt Conover's vendored disassembler. mhook uses only `InitDisassembler`/`GetInstruction`/`CloseDisassembler` plus a few `INSTRUCTION` fields (`Length`, `Type`, operand `OP_IPREL`/`AMD64_REG_RIP`, `X86.Relative/OperandSize/Displacement`). Treat it as third-party code and change it only to fix a decoding bug.
-- `disasm/CMakeLists.txt` builds the static target `disasm`, and `mhook/CMakeLists.txt` builds the static target `mhook` (linking `disasm` PUBLIC), both via `file(GLOB ...)`.
+  - RIP fix-up (`fixupIpRelativeAddressing`)
+  - the trampoline pool (`blockAlloc`, `trampolineAlloc`, `findTrampolineInRange`, `trampolineGet`, `trampolineFree`, `listPrepend`/`listRemove`)
+  - thread freezing (`suspendOtherThreads`, `suspendOneThread`, `resumeOtherThreads`)
+- `disasm-pp/` is the C++20 wrapper over `disasm` (milestone 0004): `disasmpp::Decode` returns `Expected<DecodedInstruction, DecodeError>` and caps its input at 15 bytes. mhook decodes only through it.
+- `disasm/` is Matt Conover's vendored disassembler, reached only through `disasm-pp`; `mhook.cpp` neither includes nor calls it. Treat it as third-party code and change it only to fix a decoding bug.
+- `disasm/CMakeLists.txt` builds the static target `disasm`, and `mhook/CMakeLists.txt` builds the static target `mhook` (linking `disasm-pp` PUBLIC, which links `disasm` PRIVATE), both via `file(GLOB ...)`.
 - `mhook-test-app/` builds `mhook-test-app`. It is the only "test": it hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose`, has no assertions, and links `ws2_32`.
 
-**Private data structures in `mhook.cpp`**
-- `MHOOKS_TRAMPOLINE` has one instance per hook. Fields:
+**Private data structures (`mhook_internal.h`, `mhook::detail`)**
+- `Trampoline` has one instance per hook. Fields:
   - `pSystemFunction`, `cbOverwrittenCode`, `pHookFunction`
-  - three 32-byte buffers: `codeJumpToHookFunction` (long-jump stub used when the hook is more than `0x7fff0000` away), `codeTrampoline` (relocated prologue plus jump back), and `codeUntouched` (pristine bytes captured before RIP fix-up)
-  - prev/next links that serve either `g_pFreeList` or `g_pHooks`, never both
-- `MHOOKS_PATCHDATA` / `MHOOKS_RIPINFO` hold up to 4 RIP-relative fix-ups, plus `nLimitUp`/`nLimitDown`, which narrow the ±2 GB allocation window.
+  - three `std::array<std::byte, 32>` buffers (address fields are tagged `Address<Tag>` types): `codeJumpToHookFunction` (long-jump stub used when the hook is more than `0x7fff0000` away), `codeTrampoline` (relocated prologue plus jump back), and `codeUntouched` (pristine bytes captured before RIP fix-up)
+  - prev/next links that serve either `gFreeList` or `gHooks`, never both
+- `PatchData` / `RipInfo` hold up to 4 RIP-relative fix-ups, plus `limit_up`/`limit_down`, which narrow the ±2 GB allocation window.
 - Globals:
-  - `g_cs`: lazily initialised; it serialises every API call
-  - `g_pHooks`, `g_pFreeList`, `g_nHooksInUse`
-  - the thread-handle array
-  - Toolhelp function pointers, bound from kernel32 at static init
+  - `hookLock()`: never-destroyed, thread-safe first-use initialisation; it serialises every API call
+  - `gHooks`, `gFreeList`
+  - the suspended-thread list, a caller-owned `std::vector` of `UniqueHandle`s (not a global)
+  - Toolhelp functions, bound from kernel32 by the default `IWin32Api` on first use
 
 **Contracts and boundaries**
-- *Pointer rewrite:* the caller owns the function-pointer variable. On success, `Mhook_SetHook` rewrites it to `&trampoline->codeTrampoline`. `Mhook_Unhook` looks the hook up by exactly that value and restores `pSystemFunction`. Changing this breaks every caller.
-- *Trampoline memory:* owned by the library and never freed. `BlockAlloc` reserves `PAGE_EXECUTE_READWRITE` blocks of `max(granularity, 4096)` near the target. A used trampoline is leaked on unhook on purpose, because a thread may still return into it.
+- *Pointer rewrite:* the caller owns the function-pointer variable. On success, `Mhook_SetHook` rewrites it to `trampoline->codeTrampoline.data()`. `Mhook_Unhook` looks the hook up by exactly that value and restores `pSystemFunction`. Changing this breaks every caller.
+- *Trampoline memory:* owned by the library and never freed. `blockAlloc` reserves `PAGE_EXECUTE_READWRITE` blocks of `max(granularity, 4096)` near the target. A used trampoline is leaked on unhook on purpose, because a thread may still return into it.
 - *Machine-code ABI:*
   - The hook must match the target's signature and calling convention.
   - The patch is a 5-byte `E9 rel32`. Long jumps are `FF 25` (6+4 bytes on x86, 6+8 on x64).
   - The trampoline must stay within ±2 GB of the target.
 - *Architecture split:* `_M_IX86` vs `_M_X64`. RIP handling is x64-only, and any other target hits `#error`.
-- *Concurrency:* `g_cs` serialises only the API calls. Other threads that are executing the target are handled by best-effort suspension: failures are ignored, and threads created after the snapshot are missed.
+- *Concurrency:* `hookLock()` serialises only the API calls. Other threads that are executing the target are handled by best-effort suspension: failures are ignored, and threads created after the snapshot are missed.
 - There is no init/shutdown API. State is initialised lazily and never torn down.
 
 ### Deliverables

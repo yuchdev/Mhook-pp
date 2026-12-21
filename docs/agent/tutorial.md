@@ -98,12 +98,13 @@ under `_M_IX86`/`_M_X64`, and nothing compiles on a macOS/Linux host, so every a
 The agents that matter most here:
 
 - **`app-architect`** - consult it before touching the pointer-rewrite contract of
-  `Mhook_SetHook`/`Mhook_Unhook`, the `MHOOKS_TRAMPOLINE` layout, or the trampoline-leak
+  `Mhook_SetHook`/`Mhook_Unhook`, the `mhook::detail::Trampoline` layout, or the trampoline-leak
   policy.
 - **`security-auditor`** - runs via `/pr-review` and is mandatory for any change to RWX
-  allocation, code patching, `SkipJumps`/`DisassembleAndSkip`, or thread suspension.
-- **`testing-expert`** - the repository has no assertion-based test harness yet, so the
-  first test work is building one.
+  allocation, code patching, `skipJumps`/`disassembleAndSkip`, or thread suspension.
+- **`testing-expert`** - the GoogleTest harness (`mhook_tests`, see `docs/dev/testing.md`)
+  covers the engine internals through `mhook::detail` and a fake Win32 API; extend it
+  rather than building a new one.
 - **`cpp-code-documenter`** with `/doxygen-documentation` - for the two public functions in
   `mhook.h`.
 - **`docs-updater`** - keeps `ARCHITECTURE.md` and `README.md` accurate.

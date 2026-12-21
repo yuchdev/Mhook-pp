@@ -19,7 +19,7 @@ Don't invent a different comment shape. If an existing correct comment differs f
 
 - Document **declarations**, normally in headers. Leave `.cpp` definitions uncommented unless they declare something no header shows, such as an anonymous-namespace helper or a file-local constant.
 - Entities in scope: classes, structs, interfaces, constructors, public and non-trivial private methods, free functions, operator overloads, enums and their enumerators, template parameters, and type aliases that carry meaning.
-- For MhookPlus this mainly means `mhook/include/mhook/mhook.h`, the `static` helpers and `MHOOKS_*` structs in `mhook.cpp` (file-local, so documented where declared), and the test application. `disasm/` is vendored third-party code: leave it alone unless explicitly asked.
+- For MhookPlus this mainly means `mhook/include/mhook/mhook.h`, the `mhook::detail` helpers and structs declared in the private header `mhook/src/mhook_internal.h` (documented where declared), the file-local `static` helpers in `mhook.cpp`, and the test application. `disasm/` is vendored third-party code: leave it alone unless explicitly asked.
 - Out of scope: everything that isn't a comment. If you notice a bug, a dead parameter, a misleading name, or a stale claim, record it under **Flagged** for `cpp-expert`. Don't fix it.
 
 ### Workflow
@@ -40,7 +40,7 @@ Don't invent a different comment shape. If an existing correct comment differs f
 - Keep accurate existing comments. Match the contract's content, not its exact wording.
 - Treat lifetime and thread-safety as first-class:
   - Every reference-capturing constructor states "must outlive this object".
-  - Every type that owns a mutex, atomic, or thread, or that touches shared global state (`g_cs`, `g_pHooks`, `g_pFreeList`), states which calls are safe from which thread.
+  - Every type that owns a mutex, atomic, or thread, or that touches shared global state (`hookLock()`, `gHooks`, `gFreeList`), states which calls are safe from which thread.
 - Commit prefix: `docs:`.
 
 ### Report format

@@ -60,9 +60,11 @@ clang-tidy.exe -p build-tidy --header-filter=.* mhook/src/mhook.cpp
 ```
 
 Even with that filter, `ExcludeHeaderFilterRegex: '.*disasm[/\\].*'` keeps
-diagnostics from vendored `disasm/` headers out of the output. `mhook.cpp`
-includes `<disasm/disasm.h>`. Without the exclusion, a `--header-filter=.*`
-run reports about 950 findings from `disasm.h`, `disasm_x86.h` and `misc.h`.
+diagnostics from vendored `disasm/` headers out of the output. `mhook.cpp` no
+longer includes `<disasm/disasm.h>` (since milestone 0005 it decodes through
+`disasm-pp`), but `disasm-pp`'s own sources still do. Without the exclusion, a
+`--header-filter=.*` run over those reports about 950 findings from `disasm.h`,
+`disasm_x86.h` and `misc.h`.
 With it, there are none. The regex accepts both `/` and `\`, because clang-tidy
 sees mixed separators on Windows. It does not match `disasm-pp/`.
 
@@ -158,7 +160,7 @@ reformatted**. The counts below are clang-format 19.1.5 violations:
 
 | File | Violations | Removed from the exclusion list by |
 |---|---|---|
-| `mhook/src/mhook.cpp` | 1111 | 0005 (mhook core engine rewrite) |
+| `mhook/src/mhook.cpp` | 1111 | 0005 (mhook core engine rewrite; removed from the exclusion at its start) |
 | `mhook/include/mhook/mhook.h` | 61 | 0006 (mhook public API) |
 | `mhook-test-app/src/mhook-test-application.cpp` | 178 | 0007 (test app modernization) |
 

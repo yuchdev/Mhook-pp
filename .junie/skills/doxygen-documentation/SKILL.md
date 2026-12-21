@@ -18,7 +18,7 @@ A `@brief` that just restates the name in prose is worse than no comment at all:
 - why `FALSE` can come back
 - that the hook must match the target's calling convention
 - that used trampolines are never freed
-- which global state (`g_cs`, `g_pHooks`, `g_pFreeList`) a helper touches, and what lock it assumes
+- which global state (`hookLock()`, `gHooks`, `gFreeList`) a helper touches, and what lock it assumes
 
 ##### Completeness contract
 
@@ -28,7 +28,7 @@ A `@brief` that just restates the name in prose is worse than no comment at all:
 | Public method / free function | A `@brief`. A `@param` for every parameter (meaning, units, valid range). A `@return` covering every distinct return value. `@throws` if it can throw. `@note` for noexcept, blocking, or ownership-transfer behavior that isn't obvious. |
 | `BOOL`/`bool` return (+ optional `*error` out-param) | `@return` must enumerate the failure conditions that produce `FALSE`/`false`. For `@param[out] error`, say *when* it is written (only on failure) and that it is untouched on success. Also state what a failure leaves unchanged, for example "target bytes and `*ppSystemFunction` are unchanged". |
 | Enum | A `@brief`, plus one `///<` per enumerator, on the line above it, saying what the value means to the caller. |
-| Struct fields | Document a field when its name doesn't convey its units (bytes, ms), a non-obvious default, an invariant (e.g. "≤ `MHOOKS_MAX_CODE_BYTES`"), or its relationship to a sibling field. Applies to the `MHOOKS_TRAMPOLINE`, `MHOOKS_PATCHDATA` and `MHOOKS_RIPINFO` fields. |
+| Struct fields | Document a field when its name doesn't convey its units (bytes, ms), a non-obvious default, an invariant (e.g. "≤ `cMaxCodeBytes`"), or its relationship to a sibling field. Applies to the `Trampoline`, `PatchData` and `RipInfo` fields. |
 | Reference- or pointer-capturing constructor | State the lifetime explicitly: "must outlive this object; not owned". |
 | Template parameter | A `@tparam` stating the constraint the template relies on. |
 | Meaningful type alias | Document what the alias guarantees beyond its underlying type. Skip pure shorthands. |
@@ -122,7 +122,7 @@ Struct with constrained fields:
 /** @brief Per-hook trampoline record (one per installed hook). */
 struct Example {
     ///< Number of prologue bytes overwritten in the target; always
-    ///< >= MHOOK_JMPSIZE and <= MHOOKS_MAX_CODE_BYTES.
+    ///< >= MHOOK_JMPSIZE and <= cMaxCodeBytes.
     DWORD cbOverwrittenCode;
 };
 ```

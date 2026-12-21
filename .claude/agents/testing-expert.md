@@ -12,10 +12,10 @@ issue in production, so your tests must be rigorous.
 
 In MhookPlus a missed bug is corrupted machine code in someone else's process. Some examples:
 
-- A wrong instruction length from `DisassembleAndSkip` splits an instruction in the target.
-- A bad disp32 written by `FixupIPRelativeAddressing` makes the trampoline read or write the wrong global.
+- A wrong instruction length from `disassembleAndSkip` splits an instruction in the target.
+- A bad disp32 written by `fixupIpRelativeAddressing` makes the trampoline read or write the wrong global.
 - An overrun of the 32-byte `codeTrampoline` corrupts the next pooled trampoline.
-- A thread that `SuspendOtherThreads` missed executes a half-written `E9` jump.
+- A thread that `suspendOtherThreads` missed executes a half-written `E9` jump.
 - A freed or recycled trampoline is later returned into.
 
 Hooking still reports `TRUE`. The failure shows up later as an access violation or silent wrong results inside `ntdll`/`kernel32`/`ws2_32`, often only on x86 or only on x64.
