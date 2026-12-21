@@ -52,3 +52,23 @@ if (MHOOK_ENABLE_ASAN AND MSVC)
   target_link_options(win32_api_teardown_test PRIVATE $<$<CONFIG:Debug>:/INCREMENTAL:NO>)
 endif ()
 add_test(NAME Win32Api.StaticTeardown COMMAND win32_api_teardown_test)
+
+# Integration tests (milestone 0006 story 03.0, ruling D7): real in-process
+# hooking through the public C ABI and the C++20 wrapper, with no fake Win32
+# API. A separate executable, labelled `integration`, so the unit suite never
+# runs real OS-level hooking: `ctest -L integration` runs only these. The
+# tests use only the public headers, so src/ is not on their include path.
+set(INTEGRATION_TARGET mhook_integration_tests)
+file(GLOB INTEGRATION_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/integration/*.cpp)
+add_executable(${INTEGRATION_TARGET} ${INTEGRATION_SOURCES})
+target_link_libraries(${INTEGRATION_TARGET} PRIVATE mhook GTest::gtest_main)
+if (MSVC)
+  target_compile_options(${INTEGRATION_TARGET} PRIVATE /W4 /WX)
+else ()
+  target_compile_options(${INTEGRATION_TARGET} PRIVATE -Wall -Wextra -Werror)
+endif ()
+if (MHOOK_ENABLE_ASAN AND MSVC)
+  target_compile_options(${INTEGRATION_TARGET} PRIVATE $<$<CONFIG:Debug>:/fsanitize=address>)
+  target_link_options(${INTEGRATION_TARGET} PRIVATE $<$<CONFIG:Debug>:/INCREMENTAL:NO>)
+endif ()
+gtest_discover_tests(${INTEGRATION_TARGET} DISCOVERY_MODE PRE_TEST PROPERTIES LABELS integration)
