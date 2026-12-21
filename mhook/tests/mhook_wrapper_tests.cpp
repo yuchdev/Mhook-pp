@@ -20,13 +20,20 @@
 //             slot; move construction and move assignment transfer
 //             ownership; a moved-from Hook unhooks nothing; self-move keeps
 //             the hook; null inputs give HookError::SetHookFailed.
+//             Regressions for the 0006 security review (findings 1 and 2):
+//             the Hook unhooks by its stored trampoline, so an overwritten
+//             slot still unhooks and keeps the caller's value, and
+//             OriginalFunction() never reads the slot; Reset() reports the
+//             result and keeps ownership on failure; hooks on different
+//             targets can be destroyed in any order.
 // Boundaries: ownership is observed through behaviour (which function a call
 //             reaches) plus the slot's value; whether Mhook_Unhook itself
 //             was called is not intercepted.
 // On failure, first check: if SetHook fails on a valid target, the
 //             disassembly of Probe<N>::target in that configuration (it must
 //             start with at least 5 bytes mhook can relocate; see Probe);
-//             otherwise the move operations in mhook.hpp.
+//             otherwise the move operations and Hook::unhookOwned in
+//             mhook.hpp.
 
 namespace
 {
@@ -253,4 +260,137 @@ TEST(MhookWrapperTests, SetHookWithNullHookFunctionFails)
     // the slot is untouched and the target still runs unhooked
     EXPECT_EQ(original, P::targetAddress());
     expectUnhooked<P>();
+}
+
+// Security review 0006, finding 1: the Hook used to unhook whatever the slot
+// held at destruction, so an overwritten slot left the hook installed.
+TEST(MhookWrapperTests, DestructorUnhooksWhenSlotWasOverwritten)
+{
+    using P = Probe<7>;
+    PVOID slot = P::targetAddress();
+    // any value other than the trampoline; a callable one, in case it is called
+    const PVOID caller_value = P::hookAddress();
+    {
+        auto result = mhook::SetHook(&slot, P::hookAddress());
+        ASSERT_TRUE(result.has_value());
+        slot = caller_value;
+        expectHooked<P>();
+    }
+    // the hook is gone, and the caller's value was not replaced
+    expectUnhooked<P>();
+    EXPECT_EQ(slot, caller_value);
+}
+
+// Security review 0006, finding 2: OriginalFunction() used to read the slot.
+TEST(MhookWrapperTests, OriginalFunctionIgnoresOverwrittenSlot)
+{
+    using P = Probe<8>;
+    PVOID slot = P::targetAddress();
+    {
+        auto result = mhook::SetHook(&slot, P::hookAddress());
+        ASSERT_TRUE(result.has_value());
+        const PVOID trampoline = slot;
+        slot = nullptr;
+
+        EXPECT_EQ(result->OriginalFunction(), trampoline);
+        // still the working trampoline: it runs the original code
+        P::resetCounts();
+        EXPECT_EQ(callThrough<P>(result->OriginalFunction(), 7), P::originalResult(7));
+        EXPECT_EQ(P::target_calls, 1);
+        EXPECT_EQ(P::hook_calls, 0);
+        expectHooked<P>();
+    }
+    expectUnhooked<P>();
+    EXPECT_EQ(slot, nullptr);
+}
+
+TEST(MhookWrapperTests, ResetUnhooksRestoresSlotAndEmptiesHook)
+{
+    using P = Probe<9>;
+    PVOID slot = P::targetAddress();
+    {
+        auto result = mhook::SetHook(&slot, P::hookAddress());
+        ASSERT_TRUE(result.has_value());
+        expectHooked<P>();
+
+        EXPECT_TRUE(result->Reset());
+        expectRestored<P>(slot);
+        EXPECT_EQ(result->OriginalFunction(), nullptr);
+
+        // documented: an empty Hook has nothing to remove, so Reset() succeeds
+        EXPECT_TRUE(result->Reset());
+        expectRestored<P>(slot);
+        // a value written now must survive the (empty) Hook's destruction
+        slot = P::hookAddress();
+    }
+    EXPECT_EQ(slot, P::hookAddress());
+    expectUnhooked<P>();
+}
+
+TEST(MhookWrapperTests, ResetOnEmptyHookReturnsTrue)
+{
+    mhook::Hook hook;
+    EXPECT_TRUE(hook.Reset());
+    EXPECT_EQ(hook.OriginalFunction(), nullptr);
+}
+
+// Invalid use: the hook is removed behind the Hook's back through the C API.
+// Mhook_Unhook then fails for the stored trampoline, and Reset() must report
+// that and keep ownership instead of touching the slot.
+TEST(MhookWrapperTests, ResetFailureKeepsOwnershipAndSlot)
+{
+    using P = Probe<12>;
+    PVOID slot = P::targetAddress();
+    {
+        auto result = mhook::SetHook(&slot, P::hookAddress());
+        ASSERT_TRUE(result.has_value());
+        const PVOID trampoline = slot;
+        PVOID copy = trampoline;
+        ASSERT_EQ(Mhook_Unhook(&copy), TRUE);
+        expectUnhooked<P>();
+
+        EXPECT_FALSE(result->Reset());
+        EXPECT_EQ(result->OriginalFunction(), trampoline);
+        EXPECT_EQ(slot, trampoline);
+        // a retry fails the same way and is harmless
+        EXPECT_FALSE(result->Reset());
+        EXPECT_EQ(slot, trampoline);
+        // the unhooked trampoline is never freed and still runs the original
+        P::resetCounts();
+        EXPECT_EQ(callThrough<P>(slot, 7), P::originalResult(7));
+        EXPECT_EQ(P::target_calls, 1);
+        EXPECT_EQ(P::hook_calls, 0);
+    }
+    // the destructor's failed attempt left everything as it was
+    expectUnhooked<P>();
+}
+
+TEST(MhookWrapperTests, HooksOnDifferentTargetsDestroyedInNonLifoOrder)
+{
+    using P = Probe<10>;
+    using Q = Probe<11>;
+    PVOID p_slot = P::targetAddress();
+    PVOID q_slot = Q::targetAddress();
+    std::optional<mhook::Hook> p_hook;
+    std::optional<mhook::Hook> q_hook;
+    {
+        auto p_result = mhook::SetHook(&p_slot, P::hookAddress());
+        ASSERT_TRUE(p_result.has_value());
+        p_hook.emplace(std::move(*p_result));
+        auto q_result = mhook::SetHook(&q_slot, Q::hookAddress());
+        ASSERT_TRUE(q_result.has_value());
+        q_hook.emplace(std::move(*q_result));
+    }
+    expectHooked<P>();
+    expectHooked<Q>();
+
+    // the first one installed goes first
+    p_hook.reset();
+    expectRestored<P>(p_slot);
+    expectHooked<Q>();
+    EXPECT_NE(q_slot, Q::targetAddress());
+
+    q_hook.reset();
+    expectRestored<Q>(q_slot);
+    expectRestored<P>(p_slot);
 }

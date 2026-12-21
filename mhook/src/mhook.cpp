@@ -1012,12 +1012,16 @@ std::optional<std::size_t> mhook::detail::disassembleAndSkip(std::span<const std
 //=========================================================================
 BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
 {
-    // reject null inputs before any dereference and before taking the lock
-    if (ppSystemFunction == NULL || *ppSystemFunction == NULL || pHookFunction == NULL) {
+    // reject null inputs before any dereference and before taking the lock; the
+    // slot is read exactly once, so the checked value is the one that is hooked
+    if (ppSystemFunction == NULL) {
+        return FALSE;
+    }
+    PVOID pSystemFunction = *ppSystemFunction;
+    if (pSystemFunction == NULL || pHookFunction == NULL) {
         return FALSE;
     }
     Trampoline* pTrampoline = NULL;
-    PVOID pSystemFunction = *ppSystemFunction;
     // real Win32 calls by default; the seam is documented in mhook/win32_api.h
     mhook::IWin32Api& api = mhook::defaultWin32Api();
     // ensure thread-safety; held until the function returns

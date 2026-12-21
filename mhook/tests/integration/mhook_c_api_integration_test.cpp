@@ -230,6 +230,11 @@ TEST(MhookCApiIntegrationTest, HooksExportedWin32FunctionAndRestoresIt)
 
     // Ruling D5: unhook through the slot holding the trampoline.
     ASSERT_TRUE(Mhook_Unhook(&slot));
+    // Mhook_Unhook calls GetCurrentProcessId itself (enumerating threads) on
+    // this thread while the hook is still installed; none of those calls may
+    // count, which proves the hook was disarmed and stayed transparent.
+    EXPECT_EQ(gPidHook.hookCalls.load(), hookCallsAfterImport);
+    EXPECT_EQ(gPidHook.trampolineResult.load(), importTrampolineResult);
     gPidHook.trampoline = nullptr;
 
     // Unhooked: the hook is armed but no longer reached, and every path

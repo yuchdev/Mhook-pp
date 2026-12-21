@@ -79,6 +79,7 @@ TEST(MhookHeaderTests, HeaderHasNoReturnDocTypo)
     ASSERT_NE(header.find("Mhook_SetHook"), std::string::npos) << "could not read " << MHOOK_PUBLIC_HEADER_PATH;
     EXPECT_EQ(header.find("succef"), std::string::npos);
     EXPECT_EQ(header.find("favle"), std::string::npos);
+    // matches mhook.h's @return wording verbatim: rewording that doc line requires updating this test
     EXPECT_NE(header.find("TRUE on success, FALSE otherwise"), std::string::npos);
 }
 
