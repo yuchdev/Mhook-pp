@@ -65,7 +65,7 @@ TEST(DecodeBattery, X86MovEaxImmediate)
     EXPECT_FALSE(result->is_rip_relative);
 }
 
-// (c) x64 RIP-relative load, the case milestone 0005's FixupIPRelativeAddressing
+// (c) x64 RIP-relative load, the case mhook's fixupIpRelativeAddressing (milestone 0005)
 // depends on.
 // dumpbin (ml64): "0000000000000000: 48 8B 05 00 00 00 00  mov rax,qword ptr
 // [0000000000000007h]" -> next at ...07, 7 bytes; the absolute operand equals the

@@ -53,54 +53,69 @@ for point-in-time reviews.
 >
 > **STRIDE findings (draft):**
 >
-> - **Tampering / Elevation - persistent RWX memory (proposed HIGH).** `BlockAlloc` commits
+> - **Tampering / Elevation - persistent RWX memory (proposed HIGH).** `blockAlloc` commits
 >   trampoline blocks as `PAGE_EXECUTE_READWRITE`. `Mhook_SetHook` later "restores" the
 >   trampoline's protection to the value returned by its own `VirtualProtect`, which is
->   still RWX. Unhooked trampolines are never freed (`TrampolineFree(…, FALSE)`). Every
+>   still RWX. Unhooked trampolines are never freed (`trampolineFree(…, false)`). Every
 >   process that uses MhookPlus therefore keeps RWX pages within ±2 GB of system DLLs for
 >   its whole lifetime, which an exploit can write into. This also conflicts with
 >   Arbitrary Code Guard–style process mitigations. CWE-732.
-> - **Tampering - hook redirection by pre-existing patches (proposed MEDIUM).** `SkipJumps`
+> - **Tampering - hook redirection by pre-existing patches (proposed MEDIUM).** `skipJumps`
 >   follows any `E9`/`EB`/`FF 25` sequence at the target (and, on x86, `mov edi,edi`
 >   and collapsed-frame pads). If hostile code has already placed a jump at the function
 >   start, MhookPlus hooks the attacker's chosen destination instead of the real API. A
 >   monitor would then silently observe the wrong code.
-> - **DoS - unbounded recursion in `SkipJumps` (proposed MEDIUM).** There is no depth or
+> - **DoS - unbounded recursion in `skipJumps` (proposed MEDIUM, still open after milestone 0005).** There is no depth or
 >   cycle limit. A self-jump `EB FE` (`pbCode + 2 - 2 == pbCode`) or any jump cycle
 >   recurses until the stack overflows. `FF 25` pointers are dereferenced without
 >   validation, so a bad pointer causes an access violation inside the critical section.
->   CWE-674.
+>   CWE-674. Milestone 0005 ported `skipJumps` with identical behaviour and documented the
+>   missing cycle guard; adding one is a recorded follow-up.
 > - **DoS / Tampering - best-effort thread suspension (proposed MEDIUM).**
->   `SuspendOtherThreads` ignores per-thread suspension failures (the `bFailed = TRUE`
->   path is commented out), and its return value is unchecked. Threads created after the
+>   `suspendOtherThreads` (was `SuspendOtherThreads`) ignores per-thread suspension failures
+>   (the original `bFailed = TRUE` path was commented out), and its return value is
+>   unchecked. Threads created after the
 >   Toolhelp snapshot are not suspended. A thread whose IP stays in the patch zone after 3
 >   retries is resumed and left running. `EmitJump` writes the opcode and the rel32 as
 >   separate stores, so an unsuspended thread can execute a half-written jump.
->   CWE-362.
+>   CWE-362. (Milestone 0005 fixed one related defect: the fixed-size handle array could be
+>   overrun when more threads appeared between the two snapshot passes; the suspended
+>   threads are now a caller-owned `std::vector`.)
 > - **Tampering - unchecked trampoline buffer bounds (proposed LOW, verify).** The
 >   relocated prologue plus the jump back must fit in `codeTrampoline[32]`. This is not
 >   checked at runtime (`ARCHITECTURE.md` §9). The adjacent `codeUntouched` and the next
->   pooled `MHOOKS_TRAMPOLINE` are the overflow targets.
+>   pooled `mhook::detail::Trampoline` (was `MHOOKS_TRAMPOLINE`) are the overflow targets.
+>   Still open after milestone 0005: the three buffers are `std::array`s of `cMaxCodeBytes`,
+>   but no bound check was added; only the 14-byte long-jump form can overflow, and only
+>   if the allocation window is violated.
 > - **DoS - unvalidated inputs and bindings (proposed LOW).** `Mhook_SetHook` dereferences
 >   `*ppSystemFunction` and reads code at caller-supplied addresses without validation.
->   `fnCreateToolhelp32Snapshot`/`fnThread32First`/`fnThread32Next` are called without a
->   NULL check after `GetProcAddress`. On a failed `BlockAlloc`, `TrampolineAlloc`
->   overwrites `g_pFreeList` with NULL, so earlier free entries are leaked.
+>   `fnCreateToolhelp32Snapshot`/`fnThread32First`/`fnThread32Next` were called without a
+>   NULL check after `GetProcAddress` (resolved since milestone 0003: the default
+>   `IWin32Api` returns the failure the real function would). On a failed `BlockAlloc`,
+>   `TrampolineAlloc` overwrote `g_pFreeList` with NULL, so earlier free entries were
+>   leaked (fixed in milestone 0005: `trampolineAlloc` leaves `gFreeList` unchanged).
 > - **Information disclosure - address leaks (proposed INFO).** `_DEBUG` builds emit
 >   function, trampoline and thread IP addresses through `ODPRINTF` → `OutputDebugString`,
 >   which any local debugger or DebugView instance can read. `mhook-test-app` prints
 >   handles and pointers. Release builds compile `ODPRINTF` away.
 > - **Repudiation.** The library keeps no record of which hooks are installed beyond the
->   in-memory `g_pHooks` list. This is acceptable for a library; integrators that need an
+>   in-memory `gHooks` list (was `g_pHooks`). This is acceptable for a library; integrators that need an
 >   audit trail must log in their own hook code.
 >
-> **Existing mitigations.** All public calls are serialised by `g_cs`. Patch writes are
+> **Disassembler exposure (closed in milestone 0005).** `DisassembleAndSkip` used to call the
+> vendored `disasm` directly on raw target memory, so a run of 15 instruction prefixes
+> would hit an always-on `assert` and abort the host process (see milestone 0004). `mhook`
+> now decodes only through `disasmpp::Decode`, whose 15-byte input cap makes that path
+> unreachable, and `decodableCodeSize` keeps the decoded span inside readable memory.
+>
+> **Existing mitigations.** All public calls are serialised by `hookLock()` (was `g_cs`). Patch writes are
 > bracketed by `VirtualProtect` and `FlushInstructionCache`. The target's original
 > protection is restored. Prologues containing ret/branch/call or unsupported RIP-relative
 > operands are refused rather than relocated. Used trampolines are never recycled, which
 > prevents use-after-free on return.
 >
 > **Draft verdict.** PASS_WITH_FOLLOWUP. No CRITICAL finding is proposed, but the RWX
-> persistence and `SkipJumps` recursion findings need an owner decision. Severity ratings
+> persistence and `skipJumps` recursion findings need an owner decision. Severity ratings
 > above are AI proposals and need confirmation by someone who knows how MhookPlus is
 > deployed (debugging tool vs. security monitor).

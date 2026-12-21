@@ -96,9 +96,9 @@ struct DecodedInstruction
     /// addressed relative to the instruction pointer. disasm sets OP_IPREL both
     /// for x64 `[rip+disp32]` memory operands and for the target of every
     /// relative branch/call (`jmp rel32`, `call rel32`, `jz rel8`, ...) in x86
-    /// and x64 mode alike. mhook's FixupIPRelativeAddressing acts on this flag
-    /// only for non-branch instructions (category Other/Mov/Lea/Nop); it stops
-    /// at branches, calls and returns before looking at it.
+    /// and x64 mode alike. mhook's disassembleAndSkip acts on this flag only
+    /// for non-branch instructions (category Other/Mov/Lea/Nop); it stops at
+    /// branches, calls and returns before looking at it.
     bool is_rip_relative = false;
     /// Index of the first operand with OP_IPREL, if any.
     /// x86 encodes at most one ModRM memory operand per instruction, so at most

@@ -71,7 +71,7 @@ java -jar ~/plantuml.jar --check-syntax diagram.puml
 
 ##### Best practices
 
-- Keep one idea per diagram and short labels that match code names (`Mhook_SetHook`, `MHOOKS_TRAMPOLINE`).
+- Keep one idea per diagram and short labels that match code names (`Mhook_SetHook`, `mhook::detail::Trampoline`).
 - Use comments starting with `'`. Build up complexity step by step and test as you go.
 - Use SVG for docs, since it scales and diffs well. Use PNG only for uploads.
 

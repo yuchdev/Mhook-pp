@@ -7,7 +7,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 | 01.0 | Global state and trampoline data structures | ✅ Complete | ✅ |
 | 02.0 | Hook placement logic rewrite | ✅ Complete | ✅ |
 | 03.0 | Trampoline memory management rewrite | ✅ Complete | ✅ |
-| 04.0 | Thread-safety rewrite using the Win32 API seam | ⬜ Not started | ⬜ |
+| 04.0 | Thread-safety rewrite using the Win32 API seam | ✅ Complete | ✅ |
 
 ## Notes & decisions
 
@@ -124,12 +124,68 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - A wrap-around test of the spiral was suggested but not added. Spiral candidates are always multiples of `block_size` from a block-aligned start, so they reach 0 or the window edge, and stop there because of the strict bounds, before they could wrap.
 - `trampolineAlloc` stops as soon as either side of the spiral leaves the window. That only reduces availability; it is pre-existing and LOW.
 
-### Story 04.0 - Thread-safety rewrite using the Win32 API seam (⬜ Not started)
+### Story 04.0 - Thread-safety rewrite using the Win32 API seam (✅ 2026-12-21)
 
-**Delivered:** Not yet — see [README.md](04.0-thread-safety-rewrite-using-win32-api-seam/README.md) for planned scope.
+**Delivered:**
+- **The rewrite (9bf9fea):** `mhook::detail::suspendOneThread`, `suspendOtherThreads` and `resumeOtherThreads`, plus the `SuspendOutcome`, `SuspendAttempt`, `SuspendedThread`, `SuspendAllResult` and `UniqueHandle` types (D13).
+  - Toolhelp, thread-control and `sleep` calls go through `IWin32Api`, which gains `sleep(DWORD)` (12 methods, D1).
+  - The behaviour is preserved (D3): a thread is opened once, given 3 retries, then given up; a failed `getThreadContext` keeps the thread suspended; the owner-process filter and the priority changes stay.
+  - The suspended-thread list is caller-owned, replacing the `g_hThreadHandles`/`g_nThreadHandles` globals.
+  - A scope guard resumes any leftover threads before the lock is released.
+- **Security follow-up (7c0ee77):** the list's capacity is reserved once, before any thread is suspended, and the list never grows, because allocating while threads are suspended could deadlock on a heap lock (D15, as corrected).
+- **Test hooks removed (D4):** the `mhook::test::Call*ForTest` hooks, `mhook_test_hooks.h` and the `MHOOK_BUILD_TESTS` compile definition. The library is now the same whether or not tests are built.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:**
+- `mhook/tests/thread_safety_tests.cpp` (768de5b) adds 23 tests on each arch:
+  - the retry policy (3/3/2 with 2 sleeps; give-up at 4/4/4 with 3 sleeps);
+  - failed open, failed suspend and failed context reads;
+  - IP range edges;
+  - self-exclusion, snapshot failure, zero other threads, the owner-process filter, and the D15 bound;
+  - resume-and-close.
+- A fixture checks that nothing is left suspended, that the handle count is unchanged and that priority is restored. This covers the 0003 follow-ups. The two 0003 mock tests moved into this file (D12).
+- `FakeWin32Api` gains opt-in failure injection.
+- ctest passes 153/153 on x64 and 139/139 on Win32 in Debug, Release and ASan, and test-app parity holds.
+- Reviews: feature-reviewer LGTM. security-auditor PASS_WITH_FOLLOWUP; its new latent finding (allocating while threads are suspended) is fixed.
+
+**Reconciliation note:**
+- Task 01 was consumed with the as-built semantics (D3) instead of the spec's snippet, which reopened the thread on each attempt, used a reduced access mask and allowed only 2 retries.
+- Tasks 02 and 03 were consumed together; the spec's counts were corrected to D3's.
+- The spec's `winApi.CloseHandle` is not applicable (D1).
+
+**Follow-ups (pre-existing, LOW; for 0006 or later):**
+- `Mhook_SetHook`/`Mhook_Unhook` ignore `succeeded` and patch even when suspension failed.
+- A given-up thread, or one created after the snapshot, keeps running during the patch.
+- The re-suspend result inside the retry loop is not checked.
+- No test drives the `ResumeOnScopeExit` guard through the public entry points (0006/0007 integration).
+
+**Gate status (2026-12-21):** all four stories ✅.
+- ctest passes 153/153 on x64 and 139/139 on Win32 (`disasm_pp_tests` + `mhook_tests` + `Win32Api.StaticTeardown`) in Debug, Release and ASan Debug, built with `/W4 /WX` and zero warnings. The ASan run needs the MSVC `bin/Host*/*` directory on `PATH` for the ASan runtime.
+- `mhook-test-app` output matches the 0001 baseline in Debug and Release on x64 and Win32. The test app does real multi-threaded hooking and unhooking, so this run exercises the success paths end to end.
+- The format gate is clean (18 files, now including `mhook.cpp`), and the doc link check finds 0 problems in the changed docs.
+- Feature review and security review passed for every story. The security reviews found no CRITICAL, HIGH or MEDIUM issues.
+- Not run: the non-MSVC (MinGW) build.
 
 ## Milestone 5 - closing summary
 
-Not yet reached. This milestone has not been started.
+**Delivered:** `mhook.cpp`'s internals are rewritten in C++20 and declared in the private header `mhook/src/mhook_internal.h` (`namespace mhook::detail`). The public `Mhook_SetHook`/`Mhook_Unhook` signatures and their observable behaviour are unchanged.
+- **01.0:** an RAII `CriticalSection` with a never-destroyed `hookLock()`, strong `Address<Tag>` types, and `Trampoline` with `std::array` buffers. Its layout is pinned by `static_assert`.
+- **02.0:** `skipJumps`, `disassembleAndSkip` on `disasmpp::Decode`, `decodableCodeSize` and `fixupIpRelativeAddressing`. `mhook` no longer includes or calls `disasm`, and the 15-prefix abort recorded in 0004 can no longer be reached. A differential test against the old code covered 320k inputs per arch and found 0 mismatches.
+- **03.0:** `blockAlloc`, `trampolineAlloc`, `trampolineFree` and the free-list helpers. Two free-list bugs are fixed: the list being replaced with NULL when a block allocation fails (ARCHITECTURE.md §9), and the missing back-pointer (D2).
+- **04.0:** thread suspension through `IWin32Api` (which gains `sleep`), RAII handles, and a bounded caller-owned list.
+- Test suite: `mhook_tests` grew from 3 tests to 113 on x64 and 99 on Win32.
+- Docs: `ARCHITECTURE.md`, `CLAUDE.md`, `README.md`, `docs/dev/*`, `docs/security/README.md`, the agent tutorial and the agent and skill files are updated to the new names and behaviour.
+
+**Decisions ratified during the run** (D1-D15 above):
+- Two user rulings: `sleep` is the only new seam method (D1), and the back-pointer is fixed (D2).
+- Where a task spec differed, the existing behaviour was preserved (D3).
+- Layout and naming: the private internal header (D4), and naming per the coding standard (D6).
+- `mhook.cpp` was reformatted and joined the format gate (D7).
+- `disasm-pp` became the only path to `disasm` (D8), with the decode span limited to readable memory (D9).
+- `g_nHooksInUse` was removed (D11), and the thread-handle list is bounded (D15).
+
+**Deferred and follow-ups (for 0006 or later):** all of these predate this milestone and are rated LOW.
+- `skipJumps` has no cycle or depth guard.
+- The RIP displacement offset is a hardcoded `+3` instead of coming from the decoder.
+- There is no bound check that the copied prologue plus the emitted jump fits in `cMaxCodeBytes`; only the 14-byte form, after a window violation, can overflow.
+- `SetHook`/`Unhook` patch even when suspension failed, and the re-suspend result is not checked.
+- End-to-end tests of the public entry points belong to 0006/0007.
