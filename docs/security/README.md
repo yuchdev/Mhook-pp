@@ -1,6 +1,6 @@
 # Security
 
-Threat models, security review outputs, and posture documentation for MhookPlus.
+Threat models, security review outputs, and posture documentation for Mhook++.
 
 The `security-auditor` agent owns this directory. Every change touching auth,
 secrets, external integrations, or untrusted-input ingestion triggers a security
@@ -30,7 +30,7 @@ for point-in-time reviews.
 - Untrusted input must never reach a shell, SQL string, `eval`, or an AI
   prompt without sanitisation/parameterisation.
 
-## Initial threat model - MhookPlus hooking engine
+## Initial threat model - Mhook++ hooking engine
 
 > **SME REVIEW NEEDED (AI-drafted - verify before relying on this):**
 >
@@ -47,8 +47,8 @@ for point-in-time reviews.
 >
 > **Threat actors.** (1) Hostile or buggy code in the same process: other hooking
 > libraries, injected modules, and malware that pre-patches functions a monitor/sandbox
-> built on MhookPlus intends to hook. (2) An exploit author looking for writable+executable
-> memory in a process that uses MhookPlus. (3) A careless caller passing invalid pointers.
+> built on Mhook++ intends to hook. (2) An exploit author looking for writable+executable
+> memory in a process that uses Mhook++. (3) A careless caller passing invalid pointers.
 > Cross-process attackers are out of scope: the library performs no injection.
 >
 > **STRIDE findings (draft):**
@@ -57,13 +57,13 @@ for point-in-time reviews.
 >   trampoline blocks as `PAGE_EXECUTE_READWRITE`. `Mhook_SetHook` later "restores" the
 >   trampoline's protection to the value returned by its own `VirtualProtect`, which is
 >   still RWX. Unhooked trampolines are never freed (`trampolineFree(…, false)`). Every
->   process that uses MhookPlus therefore keeps RWX pages within ±2 GB of system DLLs for
+>   process that uses Mhook++ therefore keeps RWX pages within ±2 GB of system DLLs for
 >   its whole lifetime, which an exploit can write into. This also conflicts with
 >   Arbitrary Code Guard–style process mitigations. CWE-732.
 > - **Tampering - hook redirection by pre-existing patches (proposed MEDIUM).** `skipJumps`
 >   follows any `E9`/`EB`/`FF 25` sequence at the target (and, on x86, `mov edi,edi`
 >   and collapsed-frame pads). If hostile code has already placed a jump at the function
->   start, MhookPlus hooks the attacker's chosen destination instead of the real API. A
+>   start, Mhook++ hooks the attacker's chosen destination instead of the real API. A
 >   monitor would then silently observe the wrong code.
 > - **DoS - unbounded recursion in `skipJumps` (proposed MEDIUM, still open after milestone 0005).** There is no depth or
 >   cycle limit. A self-jump `EB FE` (`pbCode + 2 - 2 == pbCode`) or any jump cycle
@@ -120,7 +120,7 @@ for point-in-time reviews.
 >
 > **Draft verdict.** PASS_WITH_FOLLOWUP. No CRITICAL finding is proposed, but the RWX
 > persistence and `skipJumps` recursion findings need an owner decision. Severity ratings
-> above are AI proposals and need confirmation by someone who knows how MhookPlus is
+> above are AI proposals and need confirmation by someone who knows how Mhook++ is
 > deployed (debugging tool vs. security monitor).
 
 ## Milestone 0006 review - public C API and C++20 wrapper (2026-12-21)

@@ -25,7 +25,7 @@ branch, or - if empty - the current working-tree diff).
 ## Unified output
 
 ```
-## MhookPlus PR Review - <PR/branch>
+## Mhook++ PR Review - <PR/branch>
 **Merge verdict: APPROVE | REQUEST_CHANGES | BLOCK (security)**
 
 ### Feature review (feature-reviewer)

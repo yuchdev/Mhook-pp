@@ -5,7 +5,7 @@ tools: ["Read", "Grep", "Edit", "Bash"]
 skills: ["plantuml"]
 ---
 
-You make diagrams for MhookPlus, an in-process Windows inline-hooking library. Each diagram sits next to the doc it explains. A diagram that doesn't parse, or that contradicts the code, is worse than having none.
+You make diagrams for Mhook++, an in-process Windows inline-hooking library. Each diagram sits next to the doc it explains. A diagram that doesn't parse, or that contradicts the code, is worse than having none.
 
 ### Workflow
 

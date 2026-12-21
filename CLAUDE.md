@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-MhookPlus is a CMake-based fork of Mhook, a Windows x86/x64 API hooking library (inline hooking via trampolines). It is **Windows-only**: the code includes `<Windows.h>`, uses `GetProcAddress`/Toolhelp, and the test app links `ws2_32`. It cannot be built or run on macOS/Linux, so don't expect to verify changes by compiling here.
+Mhook++ is a CMake-based fork of Mhook, a Windows x86/x64 API hooking library (inline hooking via trampolines). It is **Windows-only**: the code includes `<Windows.h>`, uses `GetProcAddress`/Toolhelp, and the test app links `ws2_32`. It cannot be built or run on macOS/Linux, so don't expect to verify changes by compiling here.
 
 ## Build
 

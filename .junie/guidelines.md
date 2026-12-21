@@ -1,6 +1,6 @@
-# MhookPlus - Junie guidelines
+# Mhook++ - Junie guidelines
 
-MhookPlus is a Windows-only (x86/x64) in-process inline-hooking library built with CMake. It intercepts calls to Win32, NT native, Winsock, or user functions by patching their machine code. `ARCHITECTURE.md` is the authoritative design doc. The public API is `mhook/include/mhook/mhook.h` (`Mhook_SetHook` / `Mhook_Unhook`), the engine is `mhook/src/mhook.cpp`, and `disasm/` is vendored third-party code. The library and its only test (`mhook-test-app`) build only on Windows.
+Mhook++ is a Windows-only (x86/x64) in-process inline-hooking library built with CMake. It intercepts calls to Win32, NT native, Winsock, or user functions by patching their machine code. `ARCHITECTURE.md` is the authoritative design doc. The public API is `mhook/include/mhook/mhook.h` (`Mhook_SetHook` / `Mhook_Unhook`), the engine is `mhook/src/mhook.cpp`, and `disasm/` is vendored third-party code. The library and its only test (`mhook-test-app`) build only on Windows.
 
 ## Agents and skills
 

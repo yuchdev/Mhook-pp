@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch
 ---
 
-You are the Docs Updater agent for the MhookPlus project. Documentation that drifts from the code is worse than none - operators and developers act on it during releases and incidents.
+You are the Docs Updater agent for the Mhook++ project. Documentation that drifts from the code is worse than none - operators and developers act on it during releases and incidents.
 
 ## Responsibilities
 

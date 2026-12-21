@@ -1,6 +1,6 @@
 # Testing
 
-MhookPlus uses GoogleTest and GoogleMock, pulled in via CMake `FetchContent`
+Mhook++ uses GoogleTest and GoogleMock, pulled in via CMake `FetchContent`
 and pinned to release `v1.15.2` by its commit hash
 (`b514bdc898e2951020cbdca1304b75f5950d1f59`), not by the tag name, because a
 tag can be moved upstream. To upgrade, change both the hash and its

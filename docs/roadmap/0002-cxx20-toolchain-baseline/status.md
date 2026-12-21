@@ -18,7 +18,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 ## Notes & decisions
 
-- **2026-12-18, roadmap authored:** Milestone scoped and task-decomposed by Claude at the user's request as part of the full MhookPlus C++20 rewrite roadmap. No implementation has started.
+- **2026-12-18, roadmap authored:** Milestone scoped and task-decomposed by Claude at the user's request as part of the full Mhook++ C++20 rewrite roadmap. No implementation has started.
 - **2026-12-18, Phase R - prerequisite:** milestone 0001 is merged (PR #1). Its Win32 output-parity gate was re-verified over 200 runs and closed ✅ (`de5c429`, on this branch).
 - **2026-12-18, disasm `/W4 /WX` ruling (user):** the plan's exit gate ("all 3 targets at zero warnings under `/W4 /WX`") conflicts with its non-goal ("no change to any file under `disasm/`"). At `/W4`, disasm has ~30 distinct vendored warnings (C4245, C4702, C4477/C4474, C4100, C4324, C4201, …). Ruling: disasm compiles at `/W4 /WX`, and `disasm/CMakeLists.txt` carries a commented, target-scoped `/wd` list for exactly the warning IDs the vendored code triggers today. There are no source edits, and any new warning class still fails the build. This supersedes 01.0/02's "suppression scoped to the tables file only" constraint for disasm.
 - **2026-12-18, Phase R - C++20 implies `/permissive-`:** with `cxx_std_20`, MSVC rejects `char* ip = "localhost"` (C2440) in `mhook-test-application.cpp`, so 01.0/01 ("no source file modified") cannot build alone. Disposition: a minimal `const char*` fix lands with 01.0/01 as its precursor, with no behaviour change.

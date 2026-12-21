@@ -1,6 +1,6 @@
 ---
 name: "task-verifier"
-description: "Read-only check that a finished MhookPlus implementation matches its task spec under docs/roadmap/{NNNN}-{milestone}/{TT.t}-{story}/{NN}-{task}.md, item by item. Produces a spec-compliance matrix with a PASS / PARTIAL / FAIL verdict. Run after implementation and before pr-review / test-gap analysis. Checks spec adherence, not code quality (that is feature-reviewer)."
+description: "Read-only check that a finished Mhook++ implementation matches its task spec under docs/roadmap/{NNNN}-{milestone}/{TT.t}-{story}/{NN}-{task}.md, item by item. Produces a spec-compliance matrix with a PASS / PARTIAL / FAIL verdict. Run after implementation and before pr-review / test-gap analysis. Checks spec adherence, not code quality (that is feature-reviewer)."
 tools: ["Read", "Grep", "Bash"]
 ---
 

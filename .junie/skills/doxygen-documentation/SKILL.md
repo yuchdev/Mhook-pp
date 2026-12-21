@@ -1,6 +1,6 @@
 ---
 name: doxygen-documentation
-description: MhookPlus Doxygen completeness standard and documentation pass for C++ declarations. Holds the canonical comment templates and completeness contract (params, return/error semantics, ownership, lifetime, thread-safety) every agent must follow, and runs an audit + comment-only fix pass (via the cpp-code-documenter subagent). Use before writing any Doxygen comment, on a module with thin docs, or after a feature lands with thin comments. Argument - path (default mhook/ and mhook-test-app/).
+description: Mhook++ Doxygen completeness standard and documentation pass for C++ declarations. Holds the canonical comment templates and completeness contract (params, return/error semantics, ownership, lifetime, thread-safety) every agent must follow, and runs an audit + comment-only fix pass (via the cpp-code-documenter subagent). Use before writing any Doxygen comment, on a module with thin docs, or after a feature lands with thin comments. Argument - path (default mhook/ and mhook-test-app/).
 ---
 
 #### Doxygen Documentation
@@ -13,7 +13,7 @@ The default scope is `mhook/src/`, `mhook/include/mhook/` and `mhook-test-app/`.
 
 ##### "Present" is not "complete"
 
-A `@brief` that just restates the name in prose is worse than no comment at all: it shows up in a grep as documented, but the reader still has to open the `.cpp` to learn anything. In MhookPlus the details that matter are rarely obvious from the signature. A caller needs to know:
+A `@brief` that just restates the name in prose is worse than no comment at all: it shows up in a grep as documented, but the reader still has to open the `.cpp` to learn anything. In Mhook++ the details that matter are rarely obvious from the signature. A caller needs to know:
 - what `Mhook_SetHook` does to `*ppSystemFunction` on success and on failure
 - why `FALSE` can come back
 - that the hook must match the target's calling convention
@@ -54,7 +54,7 @@ Put `///<` comments on the line(s) **above** a member or enumerator, never trail
 
 ##### Reference files
 
-`references/*.hpp` are compliant example headers, kept as shape templates. They were taken from a generic template codebase (an analytics module), are not MhookPlus code, and are not compiled. Copy their *shape*, not their content:
+`references/*.hpp` are compliant example headers, kept as shape templates. They were taken from a generic template codebase (an analytics module), are not Mhook++ code, and are not compiled. Copy their *shape*, not their content:
 
 | File | Demonstrates |
 |---|---|
@@ -79,7 +79,7 @@ Class:
  */
 ```
 
-`BOOL` API in MhookPlus style:
+`BOOL` API in Mhook++ style:
 ```cpp
 /**
  * @brief Installs an inline hook that redirects `*ppSystemFunction` to

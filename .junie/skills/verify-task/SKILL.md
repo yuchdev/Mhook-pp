@@ -1,6 +1,6 @@
 ---
 name: verify-task
-description: Spec-compliance check for a finished MhookPlus task - resolves the task spec under docs/roadmap/, gathers the implementation diff, runs the task-verifier subagent, and returns its PASS / PARTIAL / FAIL compliance matrix plus the next step. Use after implementation, before test-gap analysis and the pr-review skill. Argument - spec path (with .md) or path relative to docs/roadmap/ without extension.
+description: Spec-compliance check for a finished Mhook++ task - resolves the task spec under docs/roadmap/, gathers the implementation diff, runs the task-verifier subagent, and returns its PASS / PARTIAL / FAIL compliance matrix plus the next step. Use after implementation, before test-gap analysis and the pr-review skill. Argument - spec path (with .md) or path relative to docs/roadmap/ without extension.
 ---
 
 #### Verify Task

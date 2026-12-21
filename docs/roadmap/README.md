@@ -1,6 +1,6 @@
-# MhookPlus Roadmap
+# Mhook++ Roadmap
 
-Planning and progress tracking for MhookPlus, organized as a three-tier
+Planning and progress tracking for Mhook++, organized as a three-tier
 hierarchy: **Milestone → Story → Task**.
 
 ## Hierarchy & vocabulary
@@ -53,7 +53,7 @@ absolute-from-repo-root Markdown link:
 
 ## Program overview
 
-MhookPlus is being rewritten end-to-end in C++20 across three root-level
+Mhook++ is being rewritten end-to-end in C++20 across three root-level
 targets — `disasm`, `mhook`, `mhook-test-app` — plus a fourth, `disasm-pp`,
 added along the way. The ten milestones below execute that rewrite, and
 then demonstrate it, in dependency order:
@@ -95,7 +95,7 @@ then demonstrate it, in dependency order:
    already exists from milestone 0005 and is not duplicated here, since
    the C ABI's signature never changes and didn't need to wait for this
    milestone's wrapper.
-7. **0007** opens by renaming the project itself — "MhookPlus" becomes
+7. **0007** opens by renaming the project itself — "Mhook++" becomes
    "Mhook++", and the repository slug becomes `Mhook-pp` — in Markdown
    documentation and source comments only, with zero code or build impact,
    so every story and milestone after it is authored under the new name.

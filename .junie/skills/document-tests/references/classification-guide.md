@@ -32,7 +32,7 @@ the body only. Those are the cases you must read and confirm.
 
 ## Semantic definitions (the ground truth for resolving ambiguity)
 
-| Class           | Real meaning                                                                                                                  | MhookPlus examples                                                              |
+| Class           | Real meaning                                                                                                                  | Mhook++ examples                                                              |
 |-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | **Unit**        | Pure logic, no mocking, no filesystem/network/device I/O. Isolated by construction, not by mocking.                          | A parsing routine, a mapper, a pure math/domain function.                               |
 | **Mock**        | Unit-scoped but a collaborator is replaced with a GoogleMock fake. Tests behaviour *around* an external boundary without hitting it. | A repository test with the storage backend mocked; a service test with the clock/network client mocked. |

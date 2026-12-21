@@ -6,7 +6,7 @@
 
 ## Scope
 
-This story adds two more jobs to the CI workflow milestone 0005 already created (either within the existing `.github/workflows/ci.yml` or as separate workflow files) running `clang-format --dry-run --Werror` against the changed files in a push/PR, and `clang-tidy` against the same changed files, reusing the `.clang-format`/`.clang-tidy` configuration files updated in milestone 0002. Either violation fails the corresponding job and blocks the PR check, giving MhookPlus its first automated style/lint gate alongside the build-and-test job milestone 0005 story 06.0 already stood up.
+This story adds two more jobs to the CI workflow milestone 0005 already created (either within the existing `.github/workflows/ci.yml` or as separate workflow files) running `clang-format --dry-run --Werror` against the changed files in a push/PR, and `clang-tidy` against the same changed files, reusing the `.clang-format`/`.clang-tidy` configuration files updated in milestone 0002. Either violation fails the corresponding job and blocks the PR check, giving Mhook++ its first automated style/lint gate alongside the build-and-test job milestone 0005 story 06.0 already stood up.
 
 ## Tasks
 

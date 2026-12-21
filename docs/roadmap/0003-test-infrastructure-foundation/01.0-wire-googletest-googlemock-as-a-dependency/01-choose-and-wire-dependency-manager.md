@@ -13,7 +13,7 @@ Document the `FetchContent`-based dependency decision in `docs/dev/testing.md`, 
   ```markdown
   # Testing
 
-  MhookPlus uses GoogleTest and GoogleMock, pulled in via CMake `FetchContent`
+  Mhook++ uses GoogleTest and GoogleMock, pulled in via CMake `FetchContent`
   and pinned to release tag `v1.15.2`.
 
   ## Why FetchContent, not vcpkg/Conan

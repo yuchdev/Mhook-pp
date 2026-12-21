@@ -1,6 +1,6 @@
 ---
 name: pr-review
-description: Unified pre-merge review of a MhookPlus change - runs the feature-reviewer and security-auditor subagents in parallel on the same diff and synthesizes one review with a single merge verdict (APPROVE / REQUEST_CHANGES / BLOCK). Use before merging any PR or finishing a feature branch. Argument - PR number, branch, or nothing for the working-tree diff; optional --comment to post the result on the PR.
+description: Unified pre-merge review of a Mhook++ change - runs the feature-reviewer and security-auditor subagents in parallel on the same diff and synthesizes one review with a single merge verdict (APPROVE / REQUEST_CHANGES / BLOCK). Use before merging any PR or finishing a feature branch. Argument - PR number, branch, or nothing for the working-tree diff; optional --comment to post the result on the PR.
 ---
 
 #### PR Review (parallel feature + security)
@@ -21,7 +21,7 @@ description: Unified pre-merge review of a MhookPlus change - runs the feature-r
 ##### Unified output
 
 ```
-## MhookPlus PR Review - <PR/branch>
+## Mhook++ PR Review - <PR/branch>
 **Merge verdict: APPROVE | REQUEST_CHANGES | BLOCK (security)**
 
 ### Feature review (feature-reviewer)

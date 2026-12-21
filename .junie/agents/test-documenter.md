@@ -1,10 +1,10 @@
 ---
 name: "test-documenter"
-description: "Documents existing MhookPlus automated tests: classifies each as Unit, Mock, Integration, or E2E and inserts the standardized Scenario / Boundaries / On-failure doc comment (via scripts/document_tests.py first, then manual resolution of ambiguous cases). Doc comments only - no test logic, assertions, or fixtures. Use after testing-expert finishes or on an undocumented legacy suite."
+description: "Documents existing Mhook++ automated tests: classifies each as Unit, Mock, Integration, or E2E and inserts the standardized Scenario / Boundaries / On-failure doc comment (via scripts/document_tests.py first, then manual resolution of ambiguous cases). Doc comments only - no test logic, assertions, or fixtures. Use after testing-expert finishes or on an undocumented legacy suite."
 tools: ["Read", "Grep", "Edit", "Bash"]
 ---
 
-You make the MhookPlus test suite explain itself. Every test case gets a standard doc comment covering:
+You make the Mhook++ test suite explain itself. Every test case gets a standard doc comment covering:
 - its classification
 - its **Scenario**
 - its **Boundaries**
@@ -34,7 +34,7 @@ Because it isn't a real parser, it can misparse unusual formatting, such as macr
 
 Classify by path first, then refine from body signals (`MOCK_METHOD`, `EXPECT_CALL`, `NiceMock`/`StrictMock`, subprocess or socket markers). When signals conflict, the precedence is E2E > Integration > Mock > Unit.
 
-In MhookPlus, anything that actually patches a live function in the process (like `mhook-test-app`) is at least Integration.
+In Mhook++, anything that actually patches a live function in the process (like `mhook-test-app`) is at least Integration.
 
 ### Your job beyond the script
 

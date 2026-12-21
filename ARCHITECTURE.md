@@ -1,4 +1,4 @@
-# MhookPlus Architecture
+# Mhook++ Architecture
 
 This document describes how the library works internally. For usage see [README.md](README.md).
 

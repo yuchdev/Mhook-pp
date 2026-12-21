@@ -1,6 +1,6 @@
 # Agentic Tutorial
 
-How to work with the agents and skills in MhookPlus. This page holds the rules that
+How to work with the agents and skills in Mhook++. This page holds the rules that
 hold for every stack; the last section is the project-specific part. For what is actually
 installed, see the generated references: [agents](agents.md), [skills](skills.md),
 [hooks](hooks.md).
@@ -84,7 +84,7 @@ instead of driving each step yourself. It plans and delegates; it does not write
 
 ## Using the agents on this project
 
-MhookPlus is a single-stack project: a Windows-only C++ static library (`mhook/`)
+Mhook++ is a single-stack project: a Windows-only C++ static library (`mhook/`)
 over a vendored C disassembler (`disasm/`), plus one example executable
 (`mhook-test-app/`), all built with CMake. There is no specialization layer, so
 `cpp-expert` owns all of it. It works mainly in `mhook/src/mhook.cpp`, touches the C

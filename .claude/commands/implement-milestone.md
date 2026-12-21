@@ -188,7 +188,7 @@ Build `story_queue` (dependency-ordered), `research_digest`, and `decisions`; wr
 the cursor; set `phase: "execute"`; proceed to Step M1 in the same iteration if
 budget allows, else reschedule.
 
-**MhookPlus exit gates:** MhookPlus defines no gates beyond "full suite green +
+**Mhook++ exit gates:** Mhook++ defines no gates beyond "full suite green +
 `/pr-review`" (which already runs `security-auditor`). Do not invent extra gates. In this
 repository, "full suite" means a Windows build of the `mhook` library and the
 `mhook-test-app` executable, followed by a run of `mhook-test-app`. There is no CTest or test
@@ -297,7 +297,7 @@ Minor deviations (a field default, a file path) stay at the implement-story leve
 its `/verify-task` PARTIAL flow already logs them. This protocol is for
 *contract-level* departures only.
 
-**MhookPlus decision record:** ratified divergences go in the milestone `status.md`
+**Mhook++ decision record:** ratified divergences go in the milestone `status.md`
 `## Notes & decisions` section, as in step 3. The repository has no ADR requirement and
 no named design authority beyond the user's `AskUserQuestion` ruling. `ARCHITECTURE.md`
 (repo root) describes the engine's behaviour section by section (§4 `Mhook_SetHook`,
@@ -340,7 +340,7 @@ FAIL, CRITICAL security finding, `/pr-review` unresolved) stops the **milestone*
 loop, not just the story: a milestone must never advance past a story that could not
 pass its own gates.
 
-MhookPlus defines no different bar for "story complete" or "milestone complete": the `implement-story.md` defaults apply. The repository has no coverage floor, CI, or deployment stage. "Full unit suite green" is satisfied by the Windows build plus `mhook-test-app` run described under the exit gates above.
+Mhook++ defines no different bar for "story complete" or "milestone complete": the `implement-story.md` defaults apply. The repository has no coverage floor, CI, or deployment stage. "Full unit suite green" is satisfied by the Windows build plus `mhook-test-app` run described under the exit gates above.
 
 ---
 

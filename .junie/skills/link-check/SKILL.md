@@ -1,6 +1,6 @@
 ---
 name: link-check
-description: Validate that MhookPlus documentation links and heading anchors resolve (outbound direction) across docs/, repo-root Markdown, and .junie/, and fix dangling links and stale anchors. Use after editing, splitting, merging, or renaming any Markdown doc, and as the completion gate for docs-writer / docs-updater / diagram-creator. Optional argument - paths to check.
+description: Validate that Mhook++ documentation links and heading anchors resolve (outbound direction) across docs/, repo-root Markdown, and .junie/, and fix dangling links and stale anchors. Use after editing, splitting, merging, or renaming any Markdown doc, and as the completion gate for docs-writer / docs-updater / diagram-creator. Optional argument - paths to check.
 ---
 
 #### Link Check

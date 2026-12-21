@@ -1,6 +1,6 @@
 ---
 name: secret-scan
-description: Scan MhookPlus files for hardcoded secrets (cloud/API keys, GitHub/Slack tokens, private keys, DB URLs with passwords, generic password=/token= assignments) with the bundled pattern scanner. Use before committing, on any new/changed file or config, and whenever an agent writes content that could contain credentials. Optional argument - paths to scan (defaults to changed + untracked files).
+description: Scan Mhook++ files for hardcoded secrets (cloud/API keys, GitHub/Slack tokens, private keys, DB URLs with passwords, generic password=/token= assignments) with the bundled pattern scanner. Use before committing, on any new/changed file or config, and whenever an agent writes content that could contain credentials. Optional argument - paths to scan (defaults to changed + untracked files).
 ---
 
 #### Secret Scan

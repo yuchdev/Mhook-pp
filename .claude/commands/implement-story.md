@@ -216,7 +216,7 @@ do not spawn an agent that can only find nothing.** Each gate is module-scoped, 
 | Any file under an API route, auth, or middleware path changed, or anywhere handling credentials/tokens | `/secret-scan <changed-module>/` |
 | Task touches docs / public API                                              | `/link-check docs/` - inbound references still resolve.           |
 
-No coverage or dependency-audit gate row applies to MhookPlus. The repository has no
+No coverage or dependency-audit gate row applies to Mhook++. The repository has no
 coverage tooling or test framework (`mhook-test-app` is run manually). Its only dependency
 is the vendored `disasm/`, compiled from source; there is no `vcpkg.json`,
 `conanfile`, or `FetchContent` pin to audit.

@@ -1,6 +1,6 @@
 ---
 name: doc-xref
-description: Find and update every inbound reference to a doc path, heading/anchor, or code symbol across MhookPlus docs AND source/test comments and Doxygen, so a rename, move, split, or reworded section propagates everywhere. Use before renaming, moving, splitting, or rewording docs, headings, or public symbols. Argument - the target (path, heading text/anchor, or symbol).
+description: Find and update every inbound reference to a doc path, heading/anchor, or code symbol across Mhook++ docs AND source/test comments and Doxygen, so a rename, move, split, or reworded section propagates everywhere. Use before renaming, moving, splitting, or rewording docs, headings, or public symbols. Argument - the target (path, heading text/anchor, or symbol).
 ---
 
 #### Doc Cross-Reference (inbound)

@@ -1,4 +1,4 @@
-# MhookPlus C++ Style Guide
+# Mhook++ C++ Style Guide
 
 Referenced by `cpp-expert` and `testing-expert` (`.claude/agents/`). This is a
 starting skeleton, not a finished standard - fill in the project-specific

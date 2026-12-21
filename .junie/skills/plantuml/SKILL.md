@@ -5,7 +5,7 @@ description: Create PlantUML diagrams for what Mermaid cannot do well (Salt wire
 
 #### PlantUML Generation and Conversion
 
-**Default to Mermaid.** GitHub renders fenced `mermaid` blocks (flowchart, sequence, class, ER, state, C4), so use those for MhookPlus docs. This skill is opt-in, for these cases:
+**Default to Mermaid.** GitHub renders fenced `mermaid` blocks (flowchart, sequence, class, ER, state, C4), so use those for Mhook++ docs. This skill is opt-in, for these cases:
 - Salt wireframes, use case, timing, ArchiMate, nwdiag, WBS, JSON/YAML trees, Gantt, mindmap
 - the user names PlantUML or already has `.puml` sources
 - rendering `.puml` files or PlantUML fences in Markdown to PNG/SVG

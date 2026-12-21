@@ -1,6 +1,6 @@
 ---
 name: document-tests
-description: Document every GoogleTest TEST/TEST_F/TEST_P/TYPED_TEST/TYPED_TEST_P case under a path - classify each as Unit, Mock, Integration, or E2E and insert the standardized Scenario/Boundaries/On-failure Doxygen comment via scripts/document_tests.py, then resolve ambiguous cases (via the test-documenter subagent). Use to bring an undocumented or partially documented MhookPlus test suite up to standard. Argument - path (default whole repo).
+description: Document every GoogleTest TEST/TEST_F/TEST_P/TYPED_TEST/TYPED_TEST_P case under a path - classify each as Unit, Mock, Integration, or E2E and insert the standardized Scenario/Boundaries/On-failure Doxygen comment via scripts/document_tests.py, then resolve ambiguous cases (via the test-documenter subagent). Use to bring an undocumented or partially documented Mhook++ test suite up to standard. Argument - path (default whole repo).
 ---
 
 #### Document Tests
@@ -24,7 +24,7 @@ If `scripts/document_tests.py` isn't in the repo, say so. Then document each tes
 2. **Decide how to apply.**
    - If nothing is Skipped and nothing is Ambiguous, the change is mechanical. Run `python3 scripts/document_tests.py <path>`.
    - Otherwise, spawn the `test-documenter` subagent (`.junie/agents/test-documenter.md`) with the path and the preview output. It applies the script and resolves each ambiguous item by reading the test body. It leaves Skipped items untouched unless the user explicitly asked to standardize that file (`--force`).
-3. **Verify.** Build the touched test targets with `cmake --build build --target <test-target>`, or a full build. A broken insertion shows up as a compile error. MhookPlus tests build only on Windows. On another host, report that verification wasn't possible.
+3. **Verify.** Build the touched test targets with `cmake --build build --target <test-target>`, or a full build. A broken insertion shows up as a compile error. Mhook++ tests build only on Windows. On another host, report that verification wasn't possible.
 4. Report the summary.
 
 ##### Output

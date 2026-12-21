@@ -13,7 +13,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 ## Notes & decisions
 
-- **2026-12-18, roadmap authored:** Milestone scoped and task-decomposed by Claude at the user's request as part of the full MhookPlus C++20 rewrite roadmap. No implementation has started.
+- **2026-12-18, roadmap authored:** Milestone scoped and task-decomposed by Claude at the user's request as part of the full Mhook++ C++20 rewrite roadmap. No implementation has started.
 - **2026-12-21, Phase R audit:** The task specs predate milestones 0003 and 0004. An audit against the code found stale names (for example `mhook_internal.hpp`, `fake_win32_api.hpp`, PascalCase seam methods, `FakeVirtualAlloc`, `kMaxCodeBytes`, and `ITYPE_*`-style `disasmpp` categories) and several snippets that would change behaviour if copied literally. The plan's first key constraint (unchanged external behaviour) outranks a task spec's snippet. Rulings D1-D2 are the user's; D3-D14 apply the plan and the code as it stands.
   - **D1 (user ruling): `IWin32Api` gains `sleep(DWORD)`.** This takes the seam from 11 methods to 12; `FakeWin32Api` records sleep calls and does not sleep. `CloseHandle`, `GetCurrentThreadId`, `GetCurrentProcessId` and `Get/SetThreadPriority` stay direct calls. Story 04.0's "zero direct Win32 calls" therefore means zero direct Toolhelp, thread-control and `Sleep` calls.
   - **D2 (user ruling): story 03.0 also fixes the missing back-pointer.** When `BlockAlloc` puts a new block in front of the free list, the old first entry's `pPrevTrampoline` is never set, so a later `ListRemove` of that entry leaves a dangling link. 03.0 fixes it, adds a regression test, and updates `ARCHITECTURE.md` §9.

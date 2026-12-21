@@ -13,7 +13,7 @@ Write `docs/dev/sanitizers.md` explaining what `MHOOK_ENABLE_ASAN` does, how to 
   ```markdown
   # Sanitizers
 
-  MhookPlus is a Windows/MSVC-only project (see `CLAUDE.md`). MSVC provides
+  Mhook++ is a Windows/MSVC-only project (see `CLAUDE.md`). MSVC provides
   AddressSanitizer (ASan) support via `/fsanitize=address`; it does not ship a
   separate UndefinedBehaviorSanitizer, so this project's sanitizer coverage is
   ASan only.

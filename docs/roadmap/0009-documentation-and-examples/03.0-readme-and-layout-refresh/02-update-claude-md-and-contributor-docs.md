@@ -9,7 +9,7 @@ Update `CLAUDE.md`'s "Overview" and "Build" sections to describe the actual post
 
 ## Files
 
-- **Modify** `CLAUDE.md`: update the "Overview" section (currently: "MhookPlus is a CMake-based fork of Mhook... currently nests all three build targets under non-obvious paths... plain C/C++03-ish style") to state the post-rewrite facts: C++20 throughout, root-level `disasm`/`mhook`/`mhook-test-app` layout, finalized `mhook.h`/`mhook.hpp` public API. Update the "Build" section's target-name references (`static library target mhook`, globbing `disasm-lib/*.c` and `mhook-lib/mhook.cpp`; `test-application/` → executable `mhook_example`) to the real post-rewrite target names and CTest registration, including `mhook_e2e`.
+- **Modify** `CLAUDE.md`: update the "Overview" section (currently: "Mhook++ is a CMake-based fork of Mhook... currently nests all three build targets under non-obvious paths... plain C/C++03-ish style") to state the post-rewrite facts: C++20 throughout, root-level `disasm`/`mhook`/`mhook-test-app` layout, finalized `mhook.h`/`mhook.hpp` public API. Update the "Build" section's target-name references (`static library target mhook`, globbing `disasm-lib/*.c` and `mhook-lib/mhook.cpp`; `test-application/` → executable `mhook_example`) to the real post-rewrite target names and CTest registration, including `mhook_e2e`.
 - **Modify** `ARCHITECTURE.md`: illustrative shape for the redirect approach (spec sketch, not final prose):
 
   ```markdown

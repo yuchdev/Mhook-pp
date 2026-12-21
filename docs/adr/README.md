@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-ADRs for MhookPlus use the [MADR](https://adr.github.io/madr/) (Markdown Any Decision Records) template.
+ADRs for Mhook++ use the [MADR](https://adr.github.io/madr/) (Markdown Any Decision Records) template.
 Each record lives in this directory as `000N-slug.md`. Mermaid diagrams referenced by ADRs
 are in `assets/`.
 

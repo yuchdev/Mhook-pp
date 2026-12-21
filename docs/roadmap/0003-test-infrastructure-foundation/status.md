@@ -10,7 +10,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 
 ## Notes & decisions
 
-- **2026-12-18, roadmap authored:** Milestone scoped and task-decomposed by Claude at the user's request as part of the full MhookPlus C++20 rewrite roadmap. No implementation has started.
+- **2026-12-18, roadmap authored:** Milestone scoped and task-decomposed by Claude at the user's request as part of the full Mhook++ C++20 rewrite roadmap. No implementation has started.
 - **2026-12-20, Phase R audit (implement-milestone run):** status NEW; no story artifact pre-existed (no `tests/`, no GoogleTest wiring, no `IWin32Api`). Every story has a README and one spec per task row; no spec was missing. These spec defects were found against the as-built `mhook.cpp`. All are implementation-level, so the loop corrects them in place instead of raising a contract fork:
   - 01.0 README and 01.0/02 mention a `disasm/tests/` target that story 02.0 rules out. Corrected to `mhook/tests/` only.
   - 03.0/02 says to thread `IWin32Api&` into `BlockAlloc`. Its only caller is `TrampolineAlloc`, so the reference is threaded through `TrampolineAlloc` too.
