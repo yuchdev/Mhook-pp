@@ -6,7 +6,14 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 |-------|------|--------|-------|
 | 01.0 | Stable C ABI surface | ✅ Complete | ✅ 10 new tests (`mhook_header_tests`, incl. a plain-C TU) |
 | 02.0 | C++20 ergonomic wrapper | ✅ Complete | ✅ 7 new tests (`mhook_wrapper_tests`) |
-| 03.0 | Integration tests: real in-process hooking through both interfaces | ⬜ Not started | ⬜ |
+| 03.0 | Integration tests: real in-process hooking through both interfaces | ✅ Complete | ✅ 3 integration tests (`mhook_integration_tests`, label `integration`) |
+
+**Gate status (2026-12-21):** all three stories ✅.
+- ctest passes 180/180 on x64 and 166/166 on Win32 in Debug, Release and ASan Debug, built with `/W4 /WX` and zero warnings. That is 177 unit and 3 integration tests on x64, and 163 and 3 on Win32.
+- `mhook_integration_tests` and the wrapper tests pass 20 times out of 20 with `--gtest_shuffle` in Release on both architectures.
+- `mhook-test-app` output matches the 0001 baseline in Debug and Release on x64 and Win32.
+- The format gate is clean (25 files, now including `mhook.h`), and the doc link check finds 0 problems in the project docs.
+- The feature review returned LGTM. The security review passed with follow-ups; its two MEDIUM findings are fixed (D10).
 
 ## Notes & decisions
 
@@ -21,6 +28,14 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - **D7 (spec choice, story 03.0): integration tests are a separate executable.** It is called `mhook_integration_tests`, and `ctest` labels it `integration`. `mhook_tests` and `disasm_pp_tests` are labelled `unit`.
 - **D8 (spec reading, story 02.0): `mhook::Hook` stores the caller's `PVOID*` slot**, as the spec says. `Mhook_Unhook` writes the original pointer back through that slot, so the slot must outlive the `Hook`; this is documented on the class. The 02.0 wrapper tests hook a local `noinline` test function in `mhook_tests`, as specced. The real-function proof is story 03.0.
 - **D9 (found in story 02.0, 2026-12-21): on x64, targets with a RIP-relative counter cannot be hooked.** A function whose first 5+ bytes contain a RIP-relative instruction other than a 64-bit `mov`/`lea` is refused by `Mhook_SetHook` on x64 (`isSupportedRipRelative`). This existing engine limit was carried over unchanged from milestone 0005. A test target that increments a global counter compiles to `inc dword ptr [rip+x]` in Release and `mov eax,[rip+x]` in ASan Debug, so hooking it fails on x64. Test targets therefore count calls through a pointer argument, not a global. This applies to story 03.0's targets, whose spec samples use globals. Relocating every RIP-relative form is a follow-up for 0007 or later; this milestone does not touch the engine.
+- **D10 (security review, 2026-12-21): `mhook::Hook` now stores the trampoline it installed. This supersedes D8's storage rule.** The review found two MEDIUM issues with the D8 design (the wrapper stored only the caller's slot):
+  - The destructor and move-assignment unhooked whatever the slot held at that moment, so an overwritten slot removed the wrong hook or failed silently and left a live patch.
+  - A dangling slot was read and written.
+  
+  `Hook` now stores the slot and the trampoline, and it unhooks through a local copy of the trampoline, so it always removes exactly its own hook. It writes the original back only if the slot still holds that trampoline. `OriginalFunction()` returns the stored trampoline. A new `[[nodiscard]] bool Reset()` reports whether removal worked, and on failure the `Hook` keeps ownership. The slot still has to outlive the `Hook` for the restoring write, but an overwritten slot is now harmless. Six regression tests were added. In the same commit, `Mhook_SetHook` now reads `*ppSystemFunction` only once (a LOW finding). Still open and deferred:
+  - the engine does not refuse a trampoline as a hook target;
+  - non-null invalid pointers are not validated.
+  Both are recorded in `docs/security/README.md`.
 
 ## Task details
 
@@ -77,12 +92,38 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - The bodies are inline in the header, which the spec allows, so there is no `mhook_cxx.cpp`.
 - Test targets count through a pointer argument (D9).
 
-### Story 03.0 - Integration tests: real in-process hooking through both interfaces (⬜ Not started)
+### Story 03.0 - Integration tests: real in-process hooking through both interfaces (✅ 2026-12-21)
 
-**Delivered:** Not yet — see [README.md](03.0-integration-tests-real-in-process-hooking/README.md) for planned scope.
+**Delivered:**
+- A new GoogleTest executable, `mhook_integration_tests`, built from `mhook/tests/integration/`. It links only `mhook`, so it uses only the public API.
+- `mhook_c_api_integration_test.cpp`:
+  - It hooks a local `noinline` function through raw `Mhook_SetHook`/`Mhook_Unhook`, calls it, checks that the hook fired once and that the original ran once through the trampoline, then unhooks and checks the original behaviour is back.
+  - It hooks the real `kernel32!GetCurrentProcessId` on both architectures, called through its `GetProcAddress` pointer and through the import. The hook is armed only on the test thread, because mhook itself calls this function while it enumerates threads.
+- `mhook_cxx_wrapper_integration_test.cpp` does the same through `mhook::SetHook`, with the `Hook` scoped so that its destructor unhooks it.
+- The ctest label `unit` is on `mhook_tests`, `disasm_pp_tests` and `Win32Api.StaticTeardown`, and `integration` is on the new executable. `ctest -L unit` and `ctest -L integration` split the suite exactly.
+- `docs/dev/testing.md` documents the labels.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:**
+- The 3 integration tests pass in all six configurations, and 20 out of 20 repeated, shuffled runs pass per configuration.
+- For the label counts, the plain-ctest total equals the unit plus integration totals: 174 = 171 + 3 on x64, and 160 = 157 + 3 on Win32, both before D10.
+
+**Reconciliation note:**
+- Tasks 01 to 03 were consumed.
+- `Mhook_Unhook` is passed `&original` (D5), not the target's own address.
+- The targets count through a pointer argument (D9), not globals.
+- The separation is a second executable with labels (D7).
+- The `GetCurrentProcessId` test is additional, as the README allowed ("a safe well-known API").
 
 ## Milestone 6 - closing summary
 
-Not yet reached. This milestone has not been started.
+Milestone 0006 is complete (2026-12-21). `mhook_tests` and `mhook_integration_tests` install and remove real in-process hooks through both the C ABI and the C++20 wrapper. Both known header defects are fixed and regression-tested.
+
+- **C ABI:** `mhook.h` now has C linkage and an include guard (D2), and is checked by a plain-C translation unit. `_M_IX86_X64` is removed (D4), and the typo is fixed. Both functions return FALSE on null arguments (D3).
+- **C++20 wrapper:** `mhook.hpp` declares `mhook::SetHook` returning `mhook::Expected<Hook, HookError>` (D1), and a move-only RAII `mhook::Hook` that unhooks by its stored trampoline and has a checked `Reset()` (D10).
+- **Tests:** ctest goes from 153/139 to 180/166. The integration suite is separate and labelled (D7).
+- **Follow-ups for 0007 or later:**
+  - The engine refuses x64 targets with RIP-relative instructions other than `mov`/`lea` (D9).
+  - `Mhook_SetHook` accepts a trampoline as a hook target.
+  - Non-null invalid pointers are not validated, and a fault inside the lock would leave it held.
+  - The low-severity engine items listed in milestone 0005's closing summary are still open.
+  - New test files carry no MIT header, matching the existing GoogleTest files; `CLAUDE.md` asks for one on new source files, so this inconsistency is still unresolved.
