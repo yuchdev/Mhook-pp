@@ -31,7 +31,8 @@
 /// Replace the initial part of a defined function code with our own code (also known as trampoline)
 /// Upon execution, the function jumps to a hook handler. Store the original version of the 
 /// replaced code of the defined function. This is required for the defined function to operate properly
-/// @param ppSystemFunction: pointer to pointer to the hooked (system) function
+/// @param ppSystemFunction: pointer to pointer to the hooked (system) function; on success
+/// it is rewritten to point at the trampoline, which calls the original code
 /// @param pHookFunction: pointer to hook function, which will be executed instead 
 /// @return: TRUE if succef, favle otherwise
 BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction);
@@ -39,5 +40,7 @@ BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction);
 //=========================================================================
 /// @brief Remove function hook.
 /// Restore the hooked function
-/// @param ppSystemFunction: pointer to pointer to the hooked (system) function
+/// @param ppHookedFunction: pointer to the function pointer that Mhook_SetHook rewrote
+/// (it points at the trampoline); on success it is set back to the original function
+/// @return: TRUE if the hook was found and removed, FALSE otherwise
 BOOL Mhook_Unhook(PVOID *ppHookedFunction);
