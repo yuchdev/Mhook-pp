@@ -8,7 +8,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 | 02.0 | Port the demo app to C++20 under the new layout | ✅ Complete | ✅ |
 | 03.0 | Scriptable end-to-end harness mode | ✅ Complete | ✅ |
 
-**Gate status (2026-12-21):** milestone exit gates passed. Both architectures were built and run: VS 2022 17, Debug, x64 and Win32, `-DMHOOK_BUILD_TESTS=ON`. Full `ctest` passed 181/181 on x64 and 167/167 on Win32 (`unit` 177/163, `integration` 3/3, `e2e` 1/1). `ctest -N` lists `mhook_e2e` exactly once. The default-mode demo output matches the milestone-0001 baseline after normalization on both architectures. An x64 Release build was also run: `--e2e` passes, and the demo output is identical to the original pre-port source built in Release. `scripts/check_format.sh` is clean on 31 files, now including `mhook-test-app/`. `scripts/check_tidy.sh` ran without a tooling error (informational gate). `/pr-review` was not run in this session; the changes are on branch `milestone/0007-test-app-and-e2e`, not yet pushed.
+**Gate status (2026-12-21):** milestone exit gates passed. Both architectures were built and run: VS 2022 17, Debug, x64 and Win32, `-DMHOOK_BUILD_TESTS=ON`. Full `ctest` passed 181/181 on x64 and 167/167 on Win32 (`unit` 177/163, `integration` 3/3, `e2e` 1/1). `ctest -N` lists `mhook_e2e` exactly once. The default-mode demo output matches the milestone-0001 baseline after normalization on both architectures. An x64 Release build was also run: `--e2e` passes, and the demo output is identical to the original pre-port source built in Release. `scripts/check_format.sh` is clean on 31 files, now including `mhook-test-app/`. `scripts/check_tidy.sh` ran without a tooling error (informational gate). Code review: `feature-reviewer` over `master...HEAD` returned **LGTM** with no blocking issues. Two low-severity suggestions were applied: unbuffered stdout in `--e2e`, so passed checks survive a crash in the CTest log, and a documented limit on `code-restored` for exports that begin with a jump stub. The full `/pr-review` (with `security-auditor`) was not run; the test app adds no new security surface. The changes are on branch `milestone/0007-test-app-and-e2e` and are not yet pushed.
 
 ## Notes & decisions
 
@@ -80,6 +80,6 @@ Milestone 0007 is complete (2026-12-21).
 - **End-to-end test (03.0):** `mhook-test-app --e2e` is the roadmap's single end-to-end test, registered once as ctest `mhook_e2e` (label `e2e`). It hooks real NtOpenProcess and getaddrinfo with no mocks and fails loudly, naming the failed check, when the hook path is broken.
 - **ctest counts:** 180/166 before this milestone, 181/167 after.
 - **Deferrals and open items:**
-  - `/pr-review` was not run in this session.
+  - Only `feature-reviewer` was run (LGTM). The full `/pr-review` with `security-auditor` is still open before merge.
   - There is no CI workflow file in the repository yet: no `.github/workflows/`. Milestone 0005 story 06.0, the GitHub Actions workflow, has not started, although plan.md assumes it already exists. So `mhook_e2e` runs only locally until 06.0 lands. Its unfiltered `ctest` will then pick the test up with no further change.
   - The old clone at `~/Projects/MhookPlus` still uses the pre-rename remote URL.

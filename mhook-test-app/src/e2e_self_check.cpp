@@ -39,7 +39,10 @@ namespace
 {
 
 /// Leading code bytes of a target compared before hooking and after unhooking;
-/// covers the 5-byte jump mhook writes.
+/// covers the 5-byte jump mhook writes. The snapshot is taken at the resolved
+/// export; if an export ever began with a jump stub, mhook would patch the
+/// stub's destination instead and this comparison would not see the restore.
+/// ntdll!NtOpenProcess and ws2_32!getaddrinfo have no such stub on supported Windows.
 constexpr std::size_t cCodeSnapshotSize = 16;
 using CodeSnapshot = std::array<std::byte, cCodeSnapshotSize>;
 
@@ -308,6 +311,9 @@ void checkGetaddrinfo(CheckLog& log)
 
 E2eExitCode runE2eSelfCheck()
 {
+    // Unbuffered: if a hook or trampoline crashes the process, the `ok` lines
+    // already passed still reach the CTest log.
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     CheckLog log;
     // Independent scenarios: both run, so one failure does not hide another.
     checkNtOpenProcess(log);
