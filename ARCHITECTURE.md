@@ -30,7 +30,7 @@ This document describes how the library works internally. For usage see [README.
                                   └───────────────────────────┘
 ```
 
-- **`mhook/include/mhook/mhook.h`** declares the public API (`Mhook_SetHook`, `Mhook_Unhook`) and defines `_M_IX86_X64` for either supported architecture.
+- **`mhook/include/mhook/mhook.h`** declares the public API (`Mhook_SetHook`, `Mhook_Unhook`) with C linkage (`extern "C"` under `__cplusplus`, since milestone 0006), so C and C++ callers link against the same unmangled symbols. It has `#pragma once` and defines no macros of its own.
 - **`mhook/src/mhook.cpp`** (~1200 lines) holds the whole engine. Since milestone 0005 it is C++20: the internals live in `namespace mhook::detail` and are declared, with Doxygen comments, in the private header `mhook/src/mhook_internal.h`, which the unit tests include to call them directly (no test-only hooks). See §3 to §7.
 - **`mhook/include/mhook/win32_api.h`** and **`mhook/src/win32_api.cpp`** define `mhook::IWin32Api`, the seam over the thread-suspension and memory-protection Win32 calls, and its default implementation `mhook::defaultWin32Api()` (see §6).
 - **`disasm-pp/`** (milestone 0004) is a C++20 wrapper over `disasm`: `disasmpp::Decode` takes a `std::span<const std::byte>` and returns `disasmpp::Expected<DecodedInstruction, DecodeError>`. It copies at most 15 input bytes into a zero-padded buffer, so `disasm` never reads past the caller's span and never reaches its prefix-run assert. Since milestone 0005 it is the only way `mhook` decodes code: `mhook` links `disasm-pp` PUBLIC, `disasm-pp` links `disasm` PRIVATE, and `mhook.cpp` neither includes nor calls `disasm`.
@@ -104,6 +104,7 @@ There is no hook counter (`g_nHooksInUse` was removed) and no global thread-hand
 
 ## 4. `Mhook_SetHook` step by step
 
+0. **Reject null inputs.** A null `ppSystemFunction`, `*ppSystemFunction` or `pHookFunction` returns `FALSE` at once, before the lock is taken and before anything is dereferenced (milestone 0006).
 1. **Lock** `hookLock()` (a `std::scoped_lock`, held until the function returns).
 2. **`skipJumps`** on both target and hook. It follows, recursively:
    - x86 `mov edi,edi` hot-patch pad and the collapsed `push ebp; mov ebp,esp; pop ebp` frame
@@ -160,6 +161,7 @@ Unit tests substitute `FakeWin32Api` (`mhook/tests/`), which has an opt-in memor
 
 ## 7. `Mhook_Unhook`
 
+0. A null `ppHookedFunction` or `*ppHookedFunction` returns `FALSE` at once, before the lock is taken and before anything is dereferenced (milestone 0006).
 1. Lock, then find the trampoline from the pointer the caller holds (`trampolineGet`). If it is not found, the call returns `FALSE` with no change.
 2. Suspend other threads, using the target address and `cbOverwrittenCode` as the protected range.
 3. Make the target writable and copy `codeUntouched` back over the patched bytes.

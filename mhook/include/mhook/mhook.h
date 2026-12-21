@@ -18,12 +18,13 @@
 //FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS 
 //IN THE SOFTWARE.
 
+#pragma once
+
 #include <Windows.h>
 
-#ifdef _M_IX86
-#define _M_IX86_X64
-#elif defined _M_X64
-#define _M_IX86_X64
+// C linkage, so C and C++ callers link against the same unmangled symbols.
+#ifdef __cplusplus
+extern "C" {
 #endif
 
 //=========================================================================
@@ -34,7 +35,9 @@
 /// @param ppSystemFunction: pointer to pointer to the hooked (system) function; on success
 /// it is rewritten to point at the trampoline, which calls the original code
 /// @param pHookFunction: pointer to hook function, which will be executed instead 
-/// @return: TRUE if succef, favle otherwise
+/// @return: TRUE on success, FALSE otherwise
+/// @note A null ppSystemFunction, *ppSystemFunction or pHookFunction makes the call
+/// return FALSE without touching any memory or taking the hook lock.
 BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction);
 
 //=========================================================================
@@ -43,4 +46,10 @@ BOOL Mhook_SetHook(PVOID *ppSystemFunction, PVOID pHookFunction);
 /// @param ppHookedFunction: pointer to the function pointer that Mhook_SetHook rewrote
 /// (it points at the trampoline); on success it is set back to the original function
 /// @return: TRUE if the hook was found and removed, FALSE otherwise
+/// @note A null ppHookedFunction or *ppHookedFunction makes the call return FALSE
+/// without touching any memory or taking the hook lock.
 BOOL Mhook_Unhook(PVOID *ppHookedFunction);
+
+#ifdef __cplusplus
+}  // extern "C"
+#endif
