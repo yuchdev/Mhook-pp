@@ -1,7 +1,7 @@
 # 02 - Implement the C++20 wrapper over the C ABI
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

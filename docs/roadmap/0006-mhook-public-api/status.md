@@ -5,7 +5,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 | Story | Name | Status | Tests |
 |-------|------|--------|-------|
 | 01.0 | Stable C ABI surface | ✅ Complete | ✅ 10 new tests (`mhook_header_tests`, incl. a plain-C TU) |
-| 02.0 | C++20 ergonomic wrapper | ⬜ Not started | ⬜ |
+| 02.0 | C++20 ergonomic wrapper | ✅ Complete | ✅ 7 new tests (`mhook_wrapper_tests`) |
 | 03.0 | Integration tests: real in-process hooking through both interfaces | ⬜ Not started | ⬜ |
 
 ## Notes & decisions
@@ -20,6 +20,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - **D6 (spec adjustment, story 01.0/03): the header-typo check is a GoogleTest, not a Python script.** It reads `mhook.h` through a path compiled in by CMake. That runs it under `ctest` with no Python dependency, which the spec allows ("confirm against milestone 0003's as-built CMake test wiring").
 - **D7 (spec choice, story 03.0): integration tests are a separate executable.** It is called `mhook_integration_tests`, and `ctest` labels it `integration`. `mhook_tests` and `disasm_pp_tests` are labelled `unit`.
 - **D8 (spec reading, story 02.0): `mhook::Hook` stores the caller's `PVOID*` slot**, as the spec says. `Mhook_Unhook` writes the original pointer back through that slot, so the slot must outlive the `Hook`; this is documented on the class. The 02.0 wrapper tests hook a local `noinline` test function in `mhook_tests`, as specced. The real-function proof is story 03.0.
+- **D9 (found in story 02.0, 2026-12-21): on x64, targets with a RIP-relative counter cannot be hooked.** A function whose first 5+ bytes contain a RIP-relative instruction other than a 64-bit `mov`/`lea` is refused by `Mhook_SetHook` on x64 (`isSupportedRipRelative`). This existing engine limit was carried over unchanged from milestone 0005. A test target that increments a global counter compiles to `inc dword ptr [rip+x]` in Release and `mov eax,[rip+x]` in ASan Debug, so hooking it fails on x64. Test targets therefore count calls through a pointer argument, not a global. This applies to story 03.0's targets, whose spec samples use globals. Relocating every RIP-relative form is a follow-up for 0007 or later; this milestone does not touch the engine.
 
 ## Task details
 
@@ -52,11 +53,29 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 - In task 03, the Python typo lint was replaced by a GoogleTest (D6). The per-architecture macro value check does not apply, because the macro was removed; a check that the macro is undefined takes its place.
 - Spec 01 says `TrampolineFree(..., wasUsed=true)`, but the real parameter is `never_used`, and the code correctly passes `false`.
 
-### Story 02.0 - C++20 ergonomic wrapper (⬜ Not started)
+### Story 02.0 - C++20 ergonomic wrapper (✅ 2026-12-21)
 
-**Delivered:** Not yet — see [README.md](02.0-cxx20-ergonomic-wrapper/README.md) for planned scope.
+**Delivered:**
+- New header-only `mhook/include/mhook/mhook.hpp` declaring `mhook::Expected` and `mhook::Unexpected` (aliases of the disasm-pp types, D1), `enum class HookError { SetHookFailed }`, and `[[nodiscard]] Expected<Hook, HookError> SetHook(PVOID*, PVOID)`.
+- A move-only RAII `mhook::Hook` with `OriginalFunction()`.
+- The bodies call only `Mhook_SetHook` and `Mhook_Unhook`.
+- Self-move-assignment is a no-op, and move-assignment unhooks the hook the target already owned.
+- The class Doxygen states the slot-lifetime rule (D8), thread safety, and what an empty or moved-from `Hook` does.
+- `static_assert`s in the header pin the type as move-only and nothrow-movable.
+- `mhook/CMakeLists.txt` globs `include/mhook/*.hpp`.
 
-**Tests / gate:** Not yet — see the story's final `03-tests.md` task.
+**Tests / gate:**
+- `mhook/tests/mhook_wrapper_tests.cpp` has 7 tests: the spec's 4, plus move-assignment unhooking the old hook, a default-constructed `Hook` owning nothing, and failure on a null hook function.
+- Each test hooks its own `noinline` probe and checks behaviour: the hook fires while installed, the original runs again after unhooking, and the caller's slot is restored.
+- I deliberately broke the move constructor and the self-move guard, and 4 of the 7 tests failed, so the tests catch those bugs.
+- ctest passes 171/171 on x64 and 157/157 on Win32, in Debug, Release and ASan.
+- `mhook-test-app` output matches the baseline in Debug and Release on both architectures, and the format check is clean (23 files).
+
+**Reconciliation note:**
+- Tasks 01 to 03 were consumed. `std::expected` became `mhook::Expected` (D1).
+- The private member is `_system_function_slot` rather than `ppSystemFunction_`, per the coding standard.
+- The bodies are inline in the header, which the spec allows, so there is no `mhook_cxx.cpp`.
+- Test targets count through a pointer argument (D9).
 
 ### Story 03.0 - Integration tests: real in-process hooking through both interfaces (⬜ Not started)
 
