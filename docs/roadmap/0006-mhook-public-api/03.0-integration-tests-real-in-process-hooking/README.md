@@ -1,7 +1,7 @@
 # Story 03.0 - Integration tests: real in-process hooking through both interfaces
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 01.0 and Story 02.0 (both the finalized C ABI and the C++20 wrapper must exist before they can be exercised end to end)
 
 ## Scope
@@ -12,9 +12,9 @@ This story adds integration tests, distinct from every unit/mock test earlier in
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Integration test: C API](01-integration-test-c-api.md) | ⬜ Not started | 02 |
-| 02 | [Integration test: C++20 wrapper](02-integration-test-cxx20-wrapper.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Integration test: C API](01-integration-test-c-api.md) | ✅ Complete | 02 |
+| 02 | [Integration test: C++20 wrapper](02-integration-test-cxx20-wrapper.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

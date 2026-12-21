@@ -28,11 +28,10 @@ $productDirs = @('mhook', 'mhook-test-app', 'disasm-pp')
 #   ruling, milestone 0002 status.md). Each is removed from this list by the
 #   rewrite milestone that replaces it:
 #     mhook/src/mhook.cpp                           -> 0005 (removed: reformatted at the start of 0005)
-#     mhook/include/mhook/mhook.h                   -> 0006 (public API)
+#     mhook/include/mhook/mhook.h                   -> 0006 (removed: reformatted in 0006 story 01.0)
 #     mhook-test-app/src/mhook-test-application.cpp -> 0007 (test app)
 $excludes = @(
     ':(exclude)disasm/**',
-    ':(exclude)mhook/include/mhook/mhook.h',
     ':(exclude)mhook-test-app/src/mhook-test-application.cpp'
 )
 

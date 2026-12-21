@@ -24,5 +24,6 @@ endif ()
 
 include(GoogleTest)
 # PRE_TEST: enumerate cases when ctest runs, so building never launches the
-# binary (see mhook/tests/CMakeLists.txt).
-gtest_discover_tests(${TARGET} DISCOVERY_MODE PRE_TEST)
+# binary (see mhook/tests/CMakeLists.txt). Label `unit` (milestone 0006,
+# ruling D7), selected by `ctest -L unit`.
+gtest_discover_tests(${TARGET} DISCOVERY_MODE PRE_TEST PROPERTIES LABELS unit)

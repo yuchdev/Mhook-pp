@@ -30,13 +30,14 @@ This document describes how the library works internally. For usage see [README.
                                   └───────────────────────────┘
 ```
 
-- **`mhook/include/mhook/mhook.h`** declares the public API (`Mhook_SetHook`, `Mhook_Unhook`) and defines `_M_IX86_X64` for either supported architecture.
+- **`mhook/include/mhook/mhook.h`** declares the public API (`Mhook_SetHook`, `Mhook_Unhook`) with C linkage (`extern "C"` under `__cplusplus`, since milestone 0006), so C and C++ callers link against the same unmangled symbols. It has `#pragma once` and defines no macros of its own. Both functions return `FALSE` on null arguments, before taking `hookLock()` (see §4 and §7).
+- **`mhook/include/mhook/mhook.hpp`** (milestone 0006) is an optional header-only C++20 wrapper over those two functions; its bodies call nothing else. `mhook::SetHook(PVOID *slot, PVOID hook)` is `[[nodiscard]]` and returns `mhook::Expected<mhook::Hook, mhook::HookError>`, where `Expected`/`Unexpected` are aliases of the `disasmpp` types from `<disasm-pp/expected.hpp>` (so a later move to `std::expected` changes only the aliases) and `HookError` is `enum class { SetHookFailed }`. `mhook::Hook` is a move-only RAII object that stores both the caller's `PVOID*` slot and the trampoline `Mhook_SetHook` wrote into it. Unhooking (destructor, move-assignment, or the checked `[[nodiscard]] bool Reset() noexcept`) calls `Mhook_Unhook` on a local copy of the stored trampoline, so it always removes exactly this `Hook`'s hook whatever the slot holds by then, and writes the restored original into the slot only if the slot still holds that trampoline. `OriginalFunction()` returns the stored trampoline and never reads the slot. An overwritten slot is therefore harmless, but the slot must still outlive the `Hook` because of that read and write-back; since unhooked trampolines are never freed or reused, a slot left unrestored still points at callable code. `Reset()` returns true when the hook was removed or the `Hook` was empty; on failure it keeps ownership so the caller can retry, while the destructor and move-assignment ignore the result. A default-constructed, moved-from or successfully reset `Hook` owns nothing. Thread safety is that of the C functions (serialised by `hookLock()`).
 - **`mhook/src/mhook.cpp`** (~1200 lines) holds the whole engine. Since milestone 0005 it is C++20: the internals live in `namespace mhook::detail` and are declared, with Doxygen comments, in the private header `mhook/src/mhook_internal.h`, which the unit tests include to call them directly (no test-only hooks). See §3 to §7.
 - **`mhook/include/mhook/win32_api.h`** and **`mhook/src/win32_api.cpp`** define `mhook::IWin32Api`, the seam over the thread-suspension and memory-protection Win32 calls, and its default implementation `mhook::defaultWin32Api()` (see §6).
 - **`disasm-pp/`** (milestone 0004) is a C++20 wrapper over `disasm`: `disasmpp::Decode` takes a `std::span<const std::byte>` and returns `disasmpp::Expected<DecodedInstruction, DecodeError>`. It copies at most 15 input bytes into a zero-padded buffer, so `disasm` never reads past the caller's span and never reaches its prefix-run assert. Since milestone 0005 it is the only way `mhook` decodes code: `mhook` links `disasm-pp` PUBLIC, `disasm-pp` links `disasm` PRIVATE, and `mhook.cpp` neither includes nor calls `disasm`.
 - **`disasm/`** is vendored third-party code, unmodified except for two milestone-0004 fixes in `disasm_x86.c` that remove always-on asserts reachable from valid instructions: operands longer than 16 bytes skip the data-reference analysis, and an indirect call through a scale-1 index-only SIB no longer asserts. It is reached only through `disasm-pp`. Most of its size is the opcode tables in `disasm_x86_tables.h`.
 - **`mhook-test-app/`** is a demo: it hooks five functions in sequence, calls them, and unhooks. It has no assertions, so you check the console output by eye.
-- **`mhook/tests/`** holds `mhook_tests`, the GoogleTest/ctest unit-test binary (built with `-DMHOOK_BUILD_TESTS=ON`; see `docs/dev/testing.md`).
+- **`mhook/tests/`** holds `mhook_tests`, the GoogleTest/ctest unit-test binary (built with `-DMHOOK_BUILD_TESTS=ON`; see `docs/dev/testing.md`), and, in `mhook/tests/integration/`, `mhook_integration_tests`, which hooks real code (local functions and `kernel32!GetCurrentProcessId`) through the C API and the C++ wrapper. ctest labels: `unit` and `integration`.
 
 ## 2. Core idea: inline hook with a trampoline
 
@@ -104,6 +105,7 @@ There is no hook counter (`g_nHooksInUse` was removed) and no global thread-hand
 
 ## 4. `Mhook_SetHook` step by step
 
+0. **Reject null inputs.** A null `ppSystemFunction`, `*ppSystemFunction` or `pHookFunction` returns `FALSE` at once, before the lock is taken and before anything is dereferenced (milestone 0006).
 1. **Lock** `hookLock()` (a `std::scoped_lock`, held until the function returns).
 2. **`skipJumps`** on both target and hook. It follows, recursively:
    - x86 `mov edi,edi` hot-patch pad and the collapsed `push ebp; mov ebp,esp; pop ebp` frame
@@ -160,6 +162,7 @@ Unit tests substitute `FakeWin32Api` (`mhook/tests/`), which has an opt-in memor
 
 ## 7. `Mhook_Unhook`
 
+0. A null `ppHookedFunction` or `*ppHookedFunction` returns `FALSE` at once, before the lock is taken and before anything is dereferenced (milestone 0006).
 1. Lock, then find the trampoline from the pointer the caller holds (`trampolineGet`). If it is not found, the call returns `FALSE` with no change.
 2. Suspend other threads, using the target address and `cbOverwrittenCode` as the protected range.
 3. Make the target writable and copy `codeUntouched` back over the patched bytes.
@@ -177,6 +180,7 @@ Unit tests substitute `FakeWin32Api` (`mhook/tests/`), which has an opt-in memor
 ## 9. Known limitations and caveats
 
 - **Prologue shape.** The first branch/call/return before byte 5 blocks hooking. Only `mov`/`lea` with `[rip+disp32]` are relocated on x64.
+- **x64 targets with other RIP-relative instructions are refused.** If the patched bytes (at least the first 5) contain a RIP-relative instruction other than a 64-bit `mov`/`lea`, `Mhook_SetHook` returns `FALSE` on x64 (`isSupportedRipRelative`). For example, `inc dword ptr [rip+x]`, which a function that bumps a global counter can compile to, cannot be hooked. Relocating every RIP-relative form is deferred (milestone 0007 or later). The integration tests therefore count calls through a pointer argument, not a global.
 - **Copy buffer size.** The three code buffers are `cMaxCodeBytes` (32) bytes. The copied bytes plus a 14-byte jump must fit, which is true for typical prologues but is not checked at runtime. The 14-byte long-jump form overflows the buffer for a copied prologue longer than 18 bytes; this is reachable only if `trampolineAlloc`'s ±2 GB window were violated (open, from milestone 0005 review).
 - **Leaked trampolines.** Unhooked trampolines are never reused or freed (by design, see §5).
 - **No cycle guard in `skipJumps`.** Stubs that jump to each other (or `EB FE`) recurse without end, as in the original, and it reads target memory without checking that it is readable (open).

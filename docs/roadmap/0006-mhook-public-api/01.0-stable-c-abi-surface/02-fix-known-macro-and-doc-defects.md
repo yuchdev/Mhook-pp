@@ -1,7 +1,7 @@
 # 02 - Fix the known macro and doc defects
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

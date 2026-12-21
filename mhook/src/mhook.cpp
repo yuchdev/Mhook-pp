@@ -251,7 +251,7 @@ template<typename T>
 std::byte* mhook::detail::skipJumps(std::byte* code) noexcept
 {
     std::byte* const originalCode = code;
-#ifdef _M_IX86_X64
+#if defined(_M_IX86) || defined(_M_X64)
 #    ifdef _M_IX86
     // mov edi,edi: hot patch point
     if (startsWith(code, {0x8b, 0xff})) {
@@ -307,7 +307,7 @@ std::byte* mhook::detail::skipJumps(std::byte* code) noexcept
 //=========================================================================
 static PBYTE EmitJump(PBYTE pbCode, PBYTE pbJumpTo)
 {
-#ifdef _M_IX86_X64
+#if defined(_M_IX86) || defined(_M_X64)
     PBYTE pbJumpFrom = pbCode + 5;
     SIZE_T cbDiff = pbJumpFrom > pbJumpTo ? pbJumpFrom - pbJumpTo : pbJumpTo - pbJumpFrom;
     ODPRINTF((L"mhooks: EmitJump: Jumping from %p to %p, diff is %p", pbJumpFrom, pbJumpTo, cbDiff));
@@ -1012,8 +1012,16 @@ std::optional<std::size_t> mhook::detail::disassembleAndSkip(std::span<const std
 //=========================================================================
 BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
 {
-    Trampoline* pTrampoline = NULL;
+    // reject null inputs before any dereference and before taking the lock; the
+    // slot is read exactly once, so the checked value is the one that is hooked
+    if (ppSystemFunction == NULL) {
+        return FALSE;
+    }
     PVOID pSystemFunction = *ppSystemFunction;
+    if (pSystemFunction == NULL || pHookFunction == NULL) {
+        return FALSE;
+    }
+    Trampoline* pTrampoline = NULL;
     // real Win32 calls by default; the seam is documented in mhook/win32_api.h
     mhook::IWin32Api& api = mhook::defaultWin32Api();
     // ensure thread-safety; held until the function returns
@@ -1154,6 +1162,11 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
 //=========================================================================
 BOOL Mhook_Unhook(PVOID* ppHookedFunction)
 {
+    // reject null inputs before any dereference (the trace below included)
+    // and before taking the lock
+    if (ppHookedFunction == NULL || *ppHookedFunction == NULL) {
+        return FALSE;
+    }
     ODPRINTF((L"mhooks: Mhook_Unhook: %p", *ppHookedFunction));
     BOOL bRet = FALSE;
     // real Win32 calls by default; the seam is documented in mhook/win32_api.h
