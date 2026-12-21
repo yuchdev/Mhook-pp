@@ -92,6 +92,14 @@ The suite has two test binaries. Each registers one ctest entry per `TEST`.
   API" below): the retry and give-up paths, failed snapshots, zero threads,
   failed suspends and resumes in teardown. Retries are driven through
   `IWin32Api::sleep`, so they cost no real time;
+- `mhook_header_tests.cpp` (milestone 0006): the public header `mhook.h`,
+  covering the unchanged `Mhook_SetHook`/`Mhook_Unhook` signatures, the
+  removed `_M_IX86_X64` macro and a lint for the old Doxygen typo (it reads the
+  header through `MHOOK_PUBLIC_HEADER_PATH`, compiled in by CMake). It also
+  checks that each null input returns `FALSE` without taking the hook lock.
+  Its `CTranslationUnitLinksAndCalls` case calls into `mhook_c_abi_check.c`,
+  a plain-C file compiled into `mhook_tests` that includes `mhook.h` and calls
+  both functions, which proves the C-linkage symbols link;
 - `Win32Api.StaticTeardown` (`win32_api_teardown_test.cpp`, a separate
   executable), checking that the default Win32 adapter survives static
   teardown.
