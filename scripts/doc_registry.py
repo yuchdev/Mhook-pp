@@ -333,7 +333,7 @@ def format_report(report: dict[str, object]) -> str:
     summary = report["summary"]
     missing = report["missing"]
 
-    lines.append("=== MhookPlus Documentation Registry ===\n")
+    lines.append("=== Mhook++ Documentation Registry ===\n")
     lines.append(f"Registry: {summary['registry_size']} Markdown files found in " + ", ".join(SCAN_ROOTS))
     lines.append(f"Total .md cross-references scanned: {summary['total_md_links']}\n")
 

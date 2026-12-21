@@ -22,7 +22,7 @@
 
 // A minimal C++20 stand-in for C++23's std::expected / std::unexpected.
 //
-// MhookPlus builds as C++20, and MSVC provides <expected> only in C++23 mode
+// Mhook++ builds as C++20, and MSVC provides <expected> only in C++23 mode
 // (/std:c++latest). Milestone 0004's ruling (docs/roadmap/
 // 0004-disasm-pp-wrapper-library/status.md, "Notes & decisions") is to keep
 // C++20 and mirror the subset of the std::expected API disasm-pp needs. Member

@@ -42,7 +42,7 @@ def main():
         if re.search(pattern, command, re.IGNORECASE):
             append_log("bash-guard.log", f"BLOCKED [{reason}] :: {command}")
             block(
-                f"Blocked by MhookPlus bash-guard: {reason}.\n"
+                f"Blocked by Mhook++ bash-guard: {reason}.\n"
                 f"Command: {command}\n"
                 "This operation is destructive and is never allowed automatically. "
                 "If you are certain, ask the user to run it manually."
@@ -51,7 +51,7 @@ def main():
     if PROD.search(command) and os.environ.get("MHOOK_PLUS_PROD_CONFIRMED") != "1":
         append_log("bash-guard.log", f"BLOCKED [prod-target] :: {command}")
         block(
-            "Blocked by MhookPlus bash-guard: command targets a production resource.\n"
+            "Blocked by Mhook++ bash-guard: command targets a production resource.\n"
             f"Command: {command}\n"
             "Set MHOOK_PLUS_PROD_CONFIRMED=1 in the environment to authorise production "
             "actions, or rephrase to target a non-production environment."

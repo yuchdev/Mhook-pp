@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MhookPlus secret scanner (Junie port of the Claude-kit ``secret_scan`` hook).
+"""Mhook++ secret scanner (Junie port of the Claude-kit ``secret_scan`` hook).
 
 Usage::
 

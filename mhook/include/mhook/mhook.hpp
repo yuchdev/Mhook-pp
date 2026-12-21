@@ -38,7 +38,7 @@ namespace mhook
 /**
  * @brief Holds either a value of type T or an error of type E.
  *
- * MhookPlus builds as C++20, which has no std::expected (milestone 0006,
+ * Mhook++ builds as C++20, which has no std::expected (milestone 0006,
  * ruling D1), so this aliases the in-house disasmpp::Expected. Moving to
  * C++23 changes only this alias and Unexpected.
  */
