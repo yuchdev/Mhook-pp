@@ -43,7 +43,7 @@ enum class E2eExitCode : int
  * - a real call through the public API reaches the hook (counted by an atomic
  *   side-channel, not by console text) and returns a correct result through
  *   the trampoline;
- * - Hook::Reset() unhooks, the slot no longer holds the trampoline, and the
+ * - Hook::Reset() unhooks, the slot holds the original address again, and the
  *   target's first code bytes equal their pre-hook snapshot;
  * - a second real call works and no longer reaches the hook.
  *

@@ -55,7 +55,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
   - **Install:** the hook installs, and the slot holds a distinct trampoline.
   - **Fire:** the hook fires and sees the call's arguments, observed through atomic counters and flags, never console text.
   - **Trampoline result:** the call through the trampoline returns a correct result (a handle to this process; `127.0.0.1`).
-  - **Unhook:** `Hook::Reset()` succeeds, the slot no longer holds the trampoline, and the first 16 code bytes equal their pre-hook snapshot.
+  - **Unhook:** `Hook::Reset()` succeeds, the slot holds the original export address again, and the first 16 code bytes equal their pre-hook snapshot.
   - **Original restored:** a second call works and no longer reaches the hook.
 - Each check prints `E2E ok   [<id>]` to stdout or `E2E FAIL [<id>]: <reason>` to stderr. A scenario stops at its first failure; both scenarios always run. The exit code is 0 on pass and 1 on any failure.
 - `main` dispatches on `argv[1] == "--e2e"`. Every other invocation runs the unchanged demo, so the change is purely additive.

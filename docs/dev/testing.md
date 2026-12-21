@@ -223,7 +223,7 @@ For each one, `src/e2e_self_check.cpp` checks that:
   by parsing console text;
 - the call through the trampoline returns a correct result;
 - `Hook::Reset()` unhooks;
-- the slot no longer holds the trampoline;
+- the slot holds the original function address again;
 - the target's first 16 code bytes match their pre-hook snapshot;
 - a second call works and no longer reaches the hook.
 

@@ -170,9 +170,11 @@ void checkNtOpenProcess(CheckLog& log)
         return;
     }
     const PVOID restored = gNtOpenProcessSlot.address();
-    if (!log.expect(restored != nullptr && restored != trampoline,
+    // mhook writes back the address it patched; with no leading jump stub (see
+    // cCodeSnapshotSize) that is the resolved export itself.
+    if (!log.expect(restored == target,
                     "ntopenprocess.slot-restored",
-                    "after unhook the slot still holds the trampoline (or null)")) {
+                    "after unhook the slot does not hold the original NtOpenProcess address")) {
         return;
     }
     if (!log.expect(snapshotCode(target) == original_code,
@@ -286,9 +288,10 @@ void checkGetaddrinfo(CheckLog& log)
         return;
     }
     const PVOID restored = gGetaddrinfoSlot.address();
-    if (!log.expect(restored != nullptr && restored != trampoline,
+    // as for NtOpenProcess: the restored address is the resolved export itself
+    if (!log.expect(restored == target,
                     "getaddrinfo.slot-restored",
-                    "after unhook the slot still holds the trampoline (or null)")) {
+                    "after unhook the slot does not hold the original getaddrinfo address")) {
         return;
     }
     if (!log.expect(snapshotCode(target) == original_code,

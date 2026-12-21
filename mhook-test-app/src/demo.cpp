@@ -49,8 +49,15 @@ ULONG WINAPI hookNtOpenProcess(PHANDLE process_handle,
                                PVOID object_attributes,
                                ClientId* client_id) noexcept
 {
-    // (int): the low 32 bits, as the original demo printed them
-    std::printf("***** Call to open process %d\n", static_cast<int>(client_id->unique_process));
+    // ClientId is optional for NtOpenProcess; OpenProcess always passes one, so the
+    // demo's output is unchanged, but a caller that omits it must not crash the hook.
+    if (client_id != nullptr) {
+        // (int): the low 32 bits, as the original demo printed them
+        std::printf("***** Call to open process %d\n", static_cast<int>(client_id->unique_process));
+    }
+    else {
+        std::printf("***** Call to open process (no ClientId)\n");
+    }
     return gTrueNtOpenProcess.function()(process_handle, access_mask, object_attributes, client_id);
 }
 
