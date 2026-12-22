@@ -95,7 +95,7 @@ then demonstrate it, in dependency order:
    already exists from milestone 0005 and is not duplicated here, since
    the C ABI's signature never changes and didn't need to wait for this
    milestone's wrapper.
-7. **0007** opens by renaming the project itself — "Mhook++" becomes
+7. **0007** opens by renaming the project itself — "MhookPlus" becomes
    "Mhook++", and the repository slug becomes `Mhook-pp` — in Markdown
    documentation and source comments only, with zero code or build impact,
    so every story and milestone after it is authored under the new name.

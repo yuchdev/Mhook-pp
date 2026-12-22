@@ -162,14 +162,15 @@ reformatted**. The counts below are clang-format 19.1.5 violations:
 |---|---|---|
 | `mhook/src/mhook.cpp` | 1111 | 0005 (mhook core engine rewrite; removed from the exclusion at its start) |
 | `mhook/include/mhook/mhook.h` | 61 | 0006 (mhook public API) |
-| `mhook-test-app/src/mhook-test-application.cpp` | 178 | 0007 (test app modernization) |
+| `mhook-test-app/src/mhook-test-application.cpp` | 178 | 0007 (test app modernization; removed from the exclusion in 0007 story 03.0, after the C++20 rewrite) |
 
 This exclusion lives **only** in the format gate scripts (story 02.0, task 02).
 It is deliberately not in `.clang-format-ignore`, so `clang-format -i` in an
 editor still works on these files. As each rewrite milestone lands, it removes
-its file from the scripts' list. Today these three files are the only
-non-vendored C++ product sources, so the format gate currently has no files
-to check.
+its file from the scripts' list. Since milestone 0007 all three have been
+removed, so the format gate's only exclusion is the vendored `disasm/`, and
+every tracked C++ file in `mhook/`, `mhook-test-app/` and `disasm-pp/` is
+checked.
 
 ## Vendored `disasm/` exclusion
 
@@ -226,7 +227,7 @@ all of its exclusions in one `excludes` / `$excludes` list of git
 | Exclusion | Format gate | Tidy gate |
 |---|---|---|
 | `disasm/**` (vendored, frozen) | yes | yes |
-| The 3 legacy files (see above) | yes | **no** |
+| The 3 legacy files (see above) | yes until each file's rewrite; none left since 0007 | **no** |
 
 Untracked files are not checked. A new file is gated once it is added, or
 marked with `git add -N`.
@@ -258,9 +259,10 @@ selected `.c`/`.cc`/`.cpp`/`.cxx`/`.h`/`.hh`/`.hpp`/`.hxx`/`.inl` file.
 | 1 | At least one file has a formatting violation. Each failing file is printed as `FAIL`. |
 | 2 | clang-format was not found, or `CLANG_FORMAT` does not run. |
 
-The selection is currently **empty**, because the only product sources are the
-three legacy files. The scripts then print `no gated files ... nothing to check`
-and exit 0. This is expected until the first post-rewrite file lands.
+When the selection is empty, the scripts print `no gated files ... nothing to check`
+and exit 0. That was the state until the first post-rewrite file landed. Since
+milestone 0007 the selection is every tracked C++ file in the product
+directories.
 
 ### `check_tidy.sh` / `check_tidy.ps1` (informational gate)
 
@@ -309,5 +311,9 @@ On the milestone-0001 tree, with clang-tidy 19.1.5, there are 868 findings:
 - 7 in `mhook.h`;
 - 0 from `disasm/`.
 
-The rewrite milestones (0005-0007) reduce them as each file converts.
+The rewrite milestones (0005-0007) reduce them as each file converts. After
+milestone 0007, the rewritten `mhook-test-app` (five source files and headers)
+has 122 findings, down from 210. Most are `misc-include-cleaner` on Windows
+SDK headers, plus `printf` varargs, which the demo keeps on purpose so its
+output matches the baseline.
 Milestone 0008 (CI) decides when tidy findings start failing the gate.

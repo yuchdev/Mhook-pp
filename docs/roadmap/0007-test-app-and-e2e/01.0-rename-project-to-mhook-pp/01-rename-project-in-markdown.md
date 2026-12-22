@@ -1,39 +1,39 @@
 # 01 - Rename project references in Markdown documentation
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 
 Update every Markdown file in the repository that names the project as
-"Mhook++" to "Mhook++", and every literal reference to the GitHub repo's
-old slug/URL (`github.com/<owner>/Mhook++`) to the new `Mhook-pp` slug —
+"MhookPlus" to "Mhook++", and every literal reference to the GitHub repo's
+old slug/URL (`github.com/<owner>/MhookPlus`) to the new `Mhook-pp` slug —
 while leaving every CMake target name, file/folder path, C/C++ identifier,
-and namespace untouched, since none of those are "Mhook++"-branded text
+and namespace untouched, since none of those are "MhookPlus"-branded text
 in the first place.
 
 ## Files
 
-- **Modify** `README.md`: title line `# Mhook++ — Windows API hooking
+- **Modify** `README.md`: title line `# MhookPlus — Windows API hooking
   library` → `# Mhook++ — Windows API hooking library`; its intro sentence
-  `Mhook++ is a fixed and updated version of the [Mhook](...) library.`
+  `MhookPlus is a fixed and updated version of the [Mhook](...) library.`
   → `Mhook++ is a fixed and updated version of the [Mhook](...) library.`
   (note: the link text "Mhook" there names the *upstream* project and is
   left alone); any clone/build instructions that spell out a repository
   URL get the new `Mhook-pp` slug.
-- **Modify** `ARCHITECTURE.md`: title `# Mhook++ Architecture` →
+- **Modify** `ARCHITECTURE.md`: title `# MhookPlus Architecture` →
   `# Mhook++ Architecture`.
-- **Modify** `CLAUDE.md`: `Mhook++ is a CMake-based fork of Mhook, a
+- **Modify** `CLAUDE.md`: `MhookPlus is a CMake-based fork of Mhook, a
   Windows x86/x64 API hooking library...` → `Mhook++ is a CMake-based fork
   of Mhook, a Windows x86/x64 API hooking library...` (again, "Mhook" the
-  upstream project name is untouched; only "Mhook++" changes).
+  upstream project name is untouched; only "MhookPlus" changes).
 - **Modify** every `docs/roadmap/**/*.md`, `docs/dev/*.md`, and (once they
   exist per milestone 0009) `docs/architecture/*.md` file that names the
-  project "Mhook++" in prose — a repository-wide, literal-text
-  find-and-replace of the exact string `Mhook++` → `Mhook++`, confirmed
+  project "MhookPlus" in prose — a repository-wide, literal-text
+  find-and-replace of the exact string `MhookPlus` → `Mhook++`, confirmed
   file-by-file rather than blindly scripted, since a handful of these
   files narrate project *history* (e.g. a status.md's dated note describing
-  a decision made "as part of the full Mhook++ C++20 rewrite roadmap")
+  a decision made "as part of the full MhookPlus C++20 rewrite roadmap")
   — decide during implementation whether historical narration should keep
   the name that was accurate *at the time* or adopt the new name
   retroactively, and apply that decision consistently across every such
@@ -46,11 +46,11 @@ introduced or modified.
 
 ## Constraints
 
-- Grep for the literal text `Mhook++` specifically (not `mhook`/`Mhook`
+- Grep for the literal text `MhookPlus` specifically (not `mhook`/`Mhook`
   as a substring) to avoid false positives against legitimate lowercase
   `mhook`/`Mhook_SetHook`/`mhook::`/etc. occurrences, which must never
   change.
-- "Mhook" naming the upstream original library (never "Mhook++") stays
+- "Mhook" naming the upstream original library (never "MhookPlus") stays
   exactly as written everywhere it appears.
 - This task updates documentation text only; it does not perform the real
   GitHub repository rename or update the local git remote — that is task
@@ -58,7 +58,7 @@ introduced or modified.
 
 ## Success criteria
 
-- [ ] `grep -rln "Mhook++" --include="*.md" .` returns only files where
+- [ ] `grep -rln "MhookPlus" --include="*.md" .` returns only files where
       every remaining match is a deliberately-preserved historical
       reference, each one explicitly justified in this task's own
       implementation notes — zero unexplained leftovers.

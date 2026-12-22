@@ -137,7 +137,7 @@ def _hook_mode():
             append_log("secret-scan.log", f"BLOCKED {where}:{lineno} [{name}] {excerpt}")
         report = "\n".join(f"  - line {ln}: {name}" for name, ln, _ in hits)
         block(
-            f"Blocked by MhookPlus secret-scan: possible secret in {where}:\n{report}\n"
+            f"Blocked by Mhook++ secret-scan: possible secret in {where}:\n{report}\n"
             "Never commit credentials. Use environment variables / ${VAR} references "
             "(see .mcp.json) or a secrets manager instead."
         )

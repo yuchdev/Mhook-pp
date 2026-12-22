@@ -1,7 +1,7 @@
 # 02 - Register the e2e CTest entry
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

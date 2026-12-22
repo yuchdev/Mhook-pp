@@ -73,7 +73,7 @@ def main():
     issues = _open_priority_issues()
 
     lines = [
-        "# MhookPlus - session context",
+        "# Mhook++ - session context",
         f"Branch: {branch}",
         "",
         "Recent commits:",

@@ -81,7 +81,7 @@ cmake -S . -B build            # add -A x64 or -A Win32 for the Visual Studio ge
 cmake --build build --config Debug
 ```
 
-This produces the static libraries `disasm`, `disasm-pp` and `mhook` and the example executable `mhook-test-app`. The example hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose`, triggers each one and then unhooks it. Debug builds (`_DEBUG`) write trace output to `OutputDebugString`.
+This produces the static libraries `disasm`, `disasm-pp` and `mhook` and the example executable `mhook-test-app`. The example hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose`, triggers each one and then unhooks it. Run as `mhook-test-app --e2e`, it instead checks its own hooks and exits 0 on success; this is the project's end-to-end test, `mhook_e2e` in ctest. Debug builds (`_DEBUG`) write trace output to `OutputDebugString`.
 
 ## Repository layout
 
@@ -90,7 +90,7 @@ This produces the static libraries `disasm`, `disasm-pp` and `mhook` and the exa
 | `mhook/include/mhook/`, `mhook/src/` | `mhook.h` (public C API), `mhook.hpp` (C++20 wrapper) and `mhook.cpp` (the hooking engine) |
 | `disasm/` | Third-party x86/x64 disassembler by Matt Conover (`include/disasm/`, `src/`), used to find instruction boundaries |
 | `disasm-pp/` | C++20 wrapper over `disasm` (`disasmpp::Decode`); the only way `mhook` decodes instructions |
-| `mhook-test-app/` | Example/test program that hooks several system functions |
+| `mhook-test-app/` | Example program that hooks several system functions; `--e2e` runs it as the end-to-end self-check |
 
 ## How it works, in brief
 

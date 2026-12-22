@@ -2213,7 +2213,7 @@ HasSpecialExtension:
 
 					assert(tmpScale <= 16);
 					Instruction->CodeBranch.AddressOffset = (U8)tmpScale;
-					// MhookPlus fix (milestone 0004): assert(X86Instruction->Scale > 1) removed.
+					// Mhook++ fix (milestone 0004): assert(X86Instruction->Scale > 1) removed.
 					// An index-only SIB with scale 1 (call [eax*1+disp32], FF 14 05 ...) is a
 					// valid encoding, and assert() is always on in this file, so it aborted the
 					// process. The loop below handles scale 1 correctly.
@@ -2297,7 +2297,7 @@ HasSpecialExtension:
 			// If there is both a base and index register, the Result will probably be too wrong
 			// to even guess
 			//
-			// MhookPlus fix (milestone 0004): skip operands longer than 16 bytes (the
+			// Mhook++ fix (milestone 0004): skip operands longer than 16 bytes (the
 			// x87/SSE state forms fldenv/fnstenv/frstor/fnsave/fxsave/fxrstor). For them
 			// the asserts below (Length <= 0xFF, tmpScale <= 16) fire, and assert() is
 			// always on in this file, aborting the process. Only the DataSrc/DataDst

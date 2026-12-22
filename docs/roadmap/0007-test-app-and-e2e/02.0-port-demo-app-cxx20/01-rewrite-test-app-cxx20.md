@@ -1,7 +1,7 @@
 # 01 - Rewrite the test app in C++20
 
 **Parent story:** [README.md](README.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 
 ## Objective
 

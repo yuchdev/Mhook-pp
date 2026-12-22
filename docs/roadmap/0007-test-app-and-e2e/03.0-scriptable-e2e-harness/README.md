@@ -1,7 +1,7 @@
 # Story 03.0 - Scriptable end-to-end harness mode
 
 **Parent milestone:** [plan.md](../plan.md)
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
 **Depends on:** Story 02.0 (the e2e mode is added to the already-modernized, C++20 `mhook-test-app` source) — see [README.md](../02.0-port-demo-app-cxx20/README.md)
 
 ## Scope
@@ -14,9 +14,9 @@ This story adds a second, scriptable mode to the same `mhook-test-app` executabl
 
 | #  | Document | Status | Blocks |
 |----|----------|--------|--------|
-| 01 | [Add the e2e flag and self-check assertions](01-add-e2e-flag-and-self-check-assertions.md) | ⬜ Not started | 02 |
-| 02 | [Register the e2e CTest entry](02-register-e2e-ctest-entry.md) | ⬜ Not started | 03 |
-| 03 | [Tests](03-tests.md) | ⬜ Not started | - |
+| 01 | [Add the e2e flag and self-check assertions](01-add-e2e-flag-and-self-check-assertions.md) | ✅ Complete | 02 |
+| 02 | [Register the e2e CTest entry](02-register-e2e-ctest-entry.md) | ✅ Complete | 03 |
+| 03 | [Tests](03-tests.md) | ✅ Complete | - |
 
 ## Key constraints
 

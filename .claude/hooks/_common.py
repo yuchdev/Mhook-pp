@@ -1,4 +1,4 @@
-"""Shared helpers for MhookPlus Claude Code hooks.
+"""Shared helpers for Mhook++ Claude Code hooks.
 
 All hooks are written in Python (not bash) because the canonical host is
 Windows 10/11 and Python 3.12 is a hard project dependency - this guarantees the

@@ -74,8 +74,10 @@ ctest --test-dir build -C Debug --output-on-failure
 
 The suite has three GoogleTest binaries: the unit suites `mhook_tests` and
 `disasm_pp_tests`, and `mhook_integration_tests`. Each registers one ctest
-entry per `TEST`. A plain `ctest` runs all of them; see "Unit and integration
-tests" below for running one group.
+entry per `TEST`. On top of those is one end-to-end entry, `mhook_e2e`, which runs
+the real `mhook-test-app --e2e` binary (see "End-to-end test" below). A plain
+`ctest` runs all of them; see "Unit and integration tests" below for running one
+group.
 
 `mhook_tests` (`mhook/tests/`) calls the `mhook::detail` internals directly:
 
@@ -177,14 +179,16 @@ added after it.
 
 ## Unit and integration tests
 
-Every ctest entry has one of two labels:
+Every ctest entry has one of three labels:
 
 - `unit`: `mhook_tests`, `Win32Api.StaticTeardown` and `disasm_pp_tests`;
-- `integration`: `mhook_integration_tests`.
+- `integration`: `mhook_integration_tests`;
+- `e2e`: `mhook_e2e` (see "End-to-end test" below).
 
 ```
 ctest --test-dir build -C Debug -L unit          # the fast suite only
 ctest --test-dir build -C Debug -L integration   # real in-process hooking only
+ctest --test-dir build -C Debug -L e2e           # the end-to-end test only
 ctest --test-dir build -C Debug                  # everything
 ```
 
@@ -197,6 +201,39 @@ OS-level hooking, and a CI job can run the two groups separately. To check
 that they are stable, run the binary directly with
 `--gtest_repeat=20 --gtest_shuffle`. Each repetition hooks and unhooks the
 same functions again in one process.
+
+## End-to-end test
+
+`mhook_e2e` is the project's only end-to-end test (milestone 0007, story 03.0),
+and it must stay the only one. Add any new end-to-end scenario as another check
+inside it, not as a second ctest entry. It is registered in
+`mhook-test-app/CMakeLists.txt` as `add_test(NAME mhook_e2e COMMAND
+mhook-test-app --e2e)`, with label `e2e` and a 30-second `TIMEOUT`, so a hung
+hook fails instead of blocking the run. Like every other test, it exists only
+with `-DMHOOK_BUILD_TESTS=ON`.
+
+Unlike the GoogleTest binaries, it launches the shipped `mhook-test-app`
+executable as a separate process and hooks real, unmocked Windows APIs:
+`ntdll!NtOpenProcess`, reached through `OpenProcess`, and `ws2_32!getaddrinfo`.
+For each one, `src/e2e_self_check.cpp` checks that:
+
+- the hook installs;
+- the slot holds the trampoline;
+- the hook fires and sees the call's arguments, counted through atomics, never
+  by parsing console text;
+- the call through the trampoline returns a correct result;
+- `Hook::Reset()` unhooks;
+- the slot holds the original function address again;
+- the target's first 16 code bytes match their pre-hook snapshot;
+- a second call works and no longer reaches the hook.
+
+Each check prints `E2E ok   [<id>]` to stdout or `E2E FAIL [<id>]: <reason>`
+to stderr. The process exits 0 only if every check passed. Run it directly
+with `mhook-test-app --e2e`, or with:
+
+```
+ctest --test-dir build -C Debug -R mhook_e2e --output-on-failure
+```
 
 ## Mocking the Win32 API
 
