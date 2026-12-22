@@ -68,8 +68,10 @@ public:
 
     /// @brief The wrapped error.
     [[nodiscard]] constexpr const E& error() const& noexcept { return _error; }
+
     /// @brief The wrapped error.
     [[nodiscard]] constexpr E& error() & noexcept { return _error; }
+
     /// @brief The wrapped error, moved out.
     [[nodiscard]] constexpr E&& error() && noexcept { return std::move(_error); }
 
@@ -85,6 +87,7 @@ template<class T>
 struct IsUnexpected : std::false_type
 {
 };
+
 template<class E>
 struct IsUnexpected<Unexpected<E>> : std::true_type
 {
@@ -137,7 +140,8 @@ class Expected
 public:
     static_assert(!std::is_void_v<T> && !std::is_reference_v<T>,
                   "Expected<T, E>: T must be a non-void, non-reference type");
-    static_assert(!IsUnexpected<std::remove_cv_t<T>>::value, "Expected<T, E>: T must not be an Unexpected");
+    static_assert(!IsUnexpected<std::remove_cv_t<T>>::value, 
+                  "Expected<T, E>: T must not be an Unexpected");
 
     using value_type = T;
     using error_type = E;
@@ -147,11 +151,9 @@ public:
     constexpr Expected(const Expected&) = default;
     constexpr Expected(Expected&&) = default;
     constexpr Expected& operator=(const Expected&)
-        requires(std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_constructible_v<E>)
-    = default;
-    constexpr Expected& operator=(Expected&&)
-        requires(std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_constructible_v<E>)
-    = default;
+    requires(std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_constructible_v<E>) = default;
+    constexpr Expected& operator=(Expected&&) 
+    requires(std::is_nothrow_move_constructible_v<T> && std::is_nothrow_move_constructible_v<E>) = default;
 
     /// @brief Holds a value-initialised T.
     constexpr Expected() noexcept(std::is_nothrow_default_constructible_v<T>)
@@ -174,7 +176,7 @@ public:
 
     /// @brief Holds the error carried by @p unexpected (failure).
     template<class G>
-        requires std::is_constructible_v<E, const G&>
+    requires std::is_constructible_v<E, const G&>
     constexpr explicit(!std::is_convertible_v<const G&, E>)
         Expected(const Unexpected<G>& unexpected) noexcept(std::is_nothrow_constructible_v<E, const G&>)
         : _storage(std::in_place_index<1>, unexpected.error())
@@ -183,7 +185,7 @@ public:
 
     /// @brief Holds the error carried by @p unexpected (failure).
     template<class G>
-        requires std::is_constructible_v<E, G>
+    requires std::is_constructible_v<E, G>
     constexpr explicit(!std::is_convertible_v<G, E>)
         Expected(Unexpected<G>&& unexpected) noexcept(std::is_nothrow_constructible_v<E, G>)
         : _storage(std::in_place_index<1>, std::move(unexpected).error())
@@ -192,17 +194,22 @@ public:
 
     /// @brief True when a value (not an error) is held.
     [[nodiscard]] constexpr bool has_value() const noexcept { return _storage.index() == 0; }
+    
     /// @brief Same as has_value().
     [[nodiscard]] constexpr explicit operator bool() const noexcept { return has_value(); }
 
     /// @brief The held value. Precondition: has_value() (unchecked).
     [[nodiscard]] constexpr const T& operator*() const& noexcept { return *std::get_if<0>(&_storage); }
+    
     /// @brief The held value. Precondition: has_value() (unchecked).
     [[nodiscard]] constexpr T& operator*() & noexcept { return *std::get_if<0>(&_storage); }
+    
     /// @brief The held value, moved out. Precondition: has_value() (unchecked).
     [[nodiscard]] constexpr T&& operator*() && noexcept { return std::move(*std::get_if<0>(&_storage)); }
+    
     /// @brief Member access to the held value. Precondition: has_value() (unchecked).
     [[nodiscard]] constexpr const T* operator->() const noexcept { return std::get_if<0>(&_storage); }
+    
     /// @brief Member access to the held value. Precondition: has_value() (unchecked).
     [[nodiscard]] constexpr T* operator->() noexcept { return std::get_if<0>(&_storage); }
 
@@ -215,6 +222,7 @@ public:
         throwIfError();
         return **this;
     }
+
     /// @brief The held value.
     /// @throws BadExpectedAccess<E> if an error is held. Requires a copyable E
     ///         (std::expected mandates the same).
@@ -224,6 +232,7 @@ public:
         throwIfError();
         return **this;
     }
+
     /// @brief The held value, moved out.
     /// @throws BadExpectedAccess<E> if an error is held. Requires a copyable E
     ///         (std::expected mandates the same).
@@ -238,21 +247,24 @@ public:
 
     /// @brief The held error. Precondition: !has_value() (unchecked).
     [[nodiscard]] constexpr const E& error() const& noexcept { return *std::get_if<1>(&_storage); }
+    
     /// @brief The held error. Precondition: !has_value() (unchecked).
     [[nodiscard]] constexpr E& error() & noexcept { return *std::get_if<1>(&_storage); }
+
     /// @brief The held error, moved out. Precondition: !has_value() (unchecked).
     [[nodiscard]] constexpr E&& error() && noexcept { return std::move(*std::get_if<1>(&_storage)); }
 
     /// @brief The held value, or @p fallback converted to T if an error is held.
     template<class U>
-        requires(std::is_copy_constructible_v<T> && std::is_convertible_v<U, T>)
+    requires(std::is_copy_constructible_v<T> && std::is_convertible_v<U, T>)
     [[nodiscard]] constexpr T value_or(U&& fallback) const&
     {
         return has_value() ? **this : static_cast<T>(std::forward<U>(fallback));
     }
+
     /// @brief The held value moved out, or @p fallback converted to T if an error is held.
     template<class U>
-        requires(std::is_move_constructible_v<T> && std::is_convertible_v<U, T>)
+    requires(std::is_move_constructible_v<T> && std::is_convertible_v<U, T>)
     [[nodiscard]] constexpr T value_or(U&& fallback) &&
     {
         return has_value() ? std::move(**this) : static_cast<T>(std::forward<U>(fallback));
