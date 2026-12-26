@@ -52,5 +52,5 @@ hook completely untouched.
 - `mhook/src/mhook.cpp` (modified — adds the `g_pHooks` scan at the start
   of `Mhook_SetHook`, after `SkipJumps` resolves the target, before any
   patching begins)
-- `mhook/tests/` (modified — new test hooking a target twice and asserting
+- `tests/integration/mhook/` (modified — new test hooking a target twice and asserting
   the second call fails cleanly with the first hook still working)

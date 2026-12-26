@@ -28,6 +28,6 @@ This story adds a second, scriptable mode to the same `mhook-test-app` executabl
 
 ## Files or directories created or modified by this story
 
-- `mhook-test-app/src/mhook-test-application.cpp` (modified: add `--e2e` argument parsing and the self-check code path), or a new sibling file such as `mhook-test-app/src/e2e-self-check.cpp` if splitting improves clarity
-- `mhook-test-app/include/mhook-test-app/` (new header for the e2e self-check assertions, if split out)
-- `mhook-test-app/CMakeLists.txt` (modified: `add_test(NAME mhook_e2e COMMAND mhook-test-app --e2e)`)
+- `mhook-test-app/src/mhook-test-application.cpp` (modified: add `--e2e` argument parsing and the self-check code path)
+- `tests/e2e/mhook-test-app/` (the split self-check source and header after test centralization)
+- `tests/CMakeLists.txt` (owns `add_test(NAME mhook_e2e COMMAND mhook-test-app --e2e)` after test centralization)

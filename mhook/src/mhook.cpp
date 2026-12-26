@@ -1010,7 +1010,7 @@ std::optional<std::size_t> mhook::detail::disassembleAndSkip(std::span<const std
 }
 
 //=========================================================================
-BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
+BOOL mhook::detail::setHook(IWin32Api& api, PVOID* ppSystemFunction, PVOID pHookFunction)
 {
     // reject null inputs before any dereference and before taking the lock; the
     // slot is read exactly once, so the checked value is the one that is hooked
@@ -1022,8 +1022,6 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
         return FALSE;
     }
     Trampoline* pTrampoline = NULL;
-    // real Win32 calls by default; the seam is documented in mhook/win32_api.h
-    mhook::IWin32Api& api = mhook::defaultWin32Api();
     // ensure thread-safety; held until the function returns
     std::scoped_lock lock {mhook::detail::hookLock()};
     ODPRINTF((L"mhooks: Mhook_SetHook: Started on the job: %p / %p", pSystemFunction, pHookFunction));
@@ -1160,7 +1158,7 @@ BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
 }
 
 //=========================================================================
-BOOL Mhook_Unhook(PVOID* ppHookedFunction)
+BOOL mhook::detail::unhook(IWin32Api& api, PVOID* ppHookedFunction)
 {
     // reject null inputs before any dereference (the trace below included)
     // and before taking the lock
@@ -1169,8 +1167,6 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
     }
     ODPRINTF((L"mhooks: Mhook_Unhook: %p", *ppHookedFunction));
     BOOL bRet = FALSE;
-    // real Win32 calls by default; the seam is documented in mhook/win32_api.h
-    mhook::IWin32Api& api = mhook::defaultWin32Api();
     PVOID pHookedFunction = *ppHookedFunction;
     // held until the function returns
     std::scoped_lock lock {mhook::detail::hookLock()};
@@ -1217,4 +1213,16 @@ BOOL Mhook_Unhook(PVOID* ppHookedFunction)
         mhook::detail::resumeOtherThreads(api, suspended);
     }
     return bRet;
+}
+
+//=========================================================================
+BOOL Mhook_SetHook(PVOID* ppSystemFunction, PVOID pHookFunction)
+{
+    return mhook::detail::setHook(mhook::defaultWin32Api(), ppSystemFunction, pHookFunction);
+}
+
+//=========================================================================
+BOOL Mhook_Unhook(PVOID* ppHookedFunction)
+{
+    return mhook::detail::unhook(mhook::defaultWin32Api(), ppHookedFunction);
 }

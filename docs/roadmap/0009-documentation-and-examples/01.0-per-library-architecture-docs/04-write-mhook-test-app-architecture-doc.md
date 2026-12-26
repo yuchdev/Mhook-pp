@@ -34,8 +34,8 @@ Write `docs/architecture/mhook-test-app.md` describing the post-rewrite `mhook-t
   (/docs/roadmap/0007-test-app-and-e2e/03.0-scriptable-e2e-harness/README.md))>
 
   ## Relationship to disasm-pp/mhook's own test suites
-  <contrast with the unit/mock/integration tests in disasm-pp/tests and
-  mhook/tests, which test internals/APIs directly, not the shipped binary;
+  <contrast with the unit/mock/integration tests in tests/unit/disasm-pp and
+  tests/unit/mhook, tests/mock/mhook, and tests/integration/mhook, which test internals/APIs directly, not the shipped binary;
   disasm itself has no test target of its own — see docs/architecture/disasm.md>
   ```
 

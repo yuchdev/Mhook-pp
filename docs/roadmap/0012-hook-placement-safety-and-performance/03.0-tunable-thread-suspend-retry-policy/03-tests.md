@@ -6,14 +6,14 @@
 ## Objective
 
 Extend the existing `FakeWin32Api`-based mock test suite
-(`suspend_other_threads_mock_test.cpp`, from milestone 0005 story 04.0)
+(`thread_safety_tests.cpp`, from milestone 0005 story 04.0)
 with cases proving a custom retry count/delay set via
 `Mhook_SetThreadSuspendRetryPolicy` is actually honored - no real threads,
 same mocking seam already in use.
 
 ## Files
 
-- **Modify** `mhook/tests/suspend_other_threads_mock_test.cpp`:
+- **Modify** `tests/mock/mhook/thread_safety_tests.cpp`:
   ```cpp
   TEST(SuspendOtherThreadsMock, HonorsCustomRetryCount)
   {
@@ -79,16 +79,13 @@ N/A - this task adds test code only.
 ## Success criteria
 
 - [ ] Both new tests pass using only `FakeWin32Api` - no real thread is
-      created or suspended, no real `Sleep` delay beyond what the fake
-      allows (the fake does not need to actually sleep; `Sleep` itself is
-      outside the `IWin32Api` seam, exactly as the existing default-policy
-      tests already accept a real 100ms-per-retry cost - the custom-policy
-      tests deliberately use a short delay to keep this fast).
-- [ ] The existing `suspend_other_threads_mock_test.cpp` tests
+      created or suspended, and no real `Sleep` delay occurs because
+      `IWin32Api::sleep` is part of the seam.
+- [ ] The existing `thread_safety_tests.cpp` tests
       (`RetriesUntilIpLeavesCollidingRegion`, `GivesUpAfterThreeRetries`)
       continue to pass unmodified, proving the default policy (3, 100) is
       preserved exactly.
-- [ ] `mhook_tests` builds and runs clean under `/W4 /WX`, picked up by the
+- [ ] `mhook_mock_tests` builds and runs clean under `/W4 /WX`, picked up by the
       existing CI workflow with no new CI work needed.
 - [ ] Milestone `0012-hook-placement-safety-and-performance/status.md`'s
       `## Current status` table row for Story 03.0 is updated to

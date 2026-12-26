@@ -23,7 +23,8 @@
 // Signatures of the functions mhook-test-app hooks, the function-pointer slot
 // type it hooks them through, and RAII owners for handles, getaddrinfo results
 // and a Winsock session. Shared by the
-// manual demo (demo.cpp) and the --e2e self-check (e2e_self_check.cpp).
+// manual demo (demo.cpp) and the --e2e self-check
+// (tests/e2e/mhook-test-app/src/e2e_self_check.cpp).
 
 // <WS2tcpip.h> (which pulls in <winsock2.h>) must come before <Windows.h>,
 // which would otherwise pull in the incompatible legacy <winsock.h>.

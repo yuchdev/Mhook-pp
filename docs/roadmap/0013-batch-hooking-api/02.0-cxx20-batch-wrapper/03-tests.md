@@ -14,7 +14,7 @@ pattern to the batch case.
 
 ## Files
 
-- **Create** `mhook/tests/integration/mhook_sethooks_cxx_integration_test.cpp`:
+- **Create** `tests/integration/mhook/mhook_sethooks_cxx_integration_test.cpp`:
   ```cpp
   #include <gtest/gtest.h>
   #include <mhook/mhook.hpp>
@@ -64,7 +64,7 @@ pattern to the batch case.
   }  // namespace
   }  // namespace mhook::test
   ```
-- **Modify** `mhook/tests/CMakeLists.txt`: add the new test file.
+- **Modify** `tests/unit/mhook/CMakeLists.txt`: add the new test file.
 
 ## Functions and Classes
 

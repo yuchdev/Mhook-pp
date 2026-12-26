@@ -13,7 +13,7 @@ that no callback means no formatting cost.
 
 ## Files
 
-- **Create** `mhook/tests/integration/mhook_log_callback_integration_test.cpp`:
+- **Create** `tests/integration/mhook/mhook_log_callback_integration_test.cpp`:
   ```cpp
   #include <gtest/gtest.h>
   #include <mhook/mhook.h>
@@ -88,8 +88,8 @@ that no callback means no formatting cost.
   }  // namespace
   }  // namespace mhook::test
   ```
-- **Modify** `mhook/tests/CMakeLists.txt`: add the new test file to the
-  `mhook_tests` target.
+- **Modify** `tests/integration/mhook/CMakeLists.txt` only if needed; its
+  source glob already picks up a new `.cpp` file after CMake is rerun.
 
 ## Functions and Classes
 

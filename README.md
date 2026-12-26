@@ -83,6 +83,11 @@ cmake --build build --config Debug
 
 This produces the static libraries `disasm`, `disasm-pp` and `mhook` and the example executable `mhook-test-app`. The example hooks `NtOpenProcess`, `SelectObject`, `getaddrinfo`, `HeapAlloc` and `NtClose`, triggers each one and then unhooks it. Run as `mhook-test-app --e2e`, it instead checks its own hooks and exits 0 on success; this is the project's end-to-end test, `mhook_e2e` in ctest. Debug builds (`_DEBUG`) write trace output to `OutputDebugString`.
 
+Automated tests are built by default. Plain `ctest --test-dir build -C Debug`
+runs the unit and mock suites; integration and E2E entries are skipped unless
+`MHOOK_RUN_INTEGRATION_TESTS` and `MHOOK_RUN_E2E_TESTS` are set, respectively.
+Set `-DMHOOK_BUILD_TESTS=OFF` for a library-only build.
+
 ## Repository layout
 
 | Path | Contents |

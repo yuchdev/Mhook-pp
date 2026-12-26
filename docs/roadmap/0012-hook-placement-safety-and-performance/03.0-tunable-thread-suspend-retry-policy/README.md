@@ -50,5 +50,5 @@ rationale.
   `Mhook_SetThreadSuspendRetryPolicy`)
 - `mhook/src/mhook.cpp` (modified — `SuspendOneThread`/`SuspendOtherThreads`
   read the configured retry count/delay instead of the literals `3`/`100`)
-- `mhook/tests/` (modified — extends the existing mock-based retry test
-  from `suspend_other_threads_mock_test.cpp` with a custom-policy case)
+- `tests/mock/mhook/` (modified — extends the existing fake-based retry tests
+  in `thread_safety_tests.cpp` with a custom-policy case)

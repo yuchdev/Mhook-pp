@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.4)
 project(mhook)
 
 option(MHOOK_ENABLE_ASAN "Enable MSVC AddressSanitizer for Debug builds" OFF)
-option(MHOOK_BUILD_TESTS "Build GoogleTest-based unit/mock test targets" OFF)
+option(MHOOK_BUILD_TESTS "Build automated unit, mock, integration, and E2E tests" ON)
 
 # /RTC is incompatible with /fsanitize=address. Strip it before any target or
 # subdirectory is configured, GoogleTest included, so every directory scope
@@ -17,8 +17,8 @@ if (MHOOK_ENABLE_ASAN AND MSVC)
 endif ()
 
 # GoogleTest/GoogleMock via FetchContent, pinned to one release commit
-# (milestone 0003; rationale in docs/dev/testing.md). Fetched and built only
-# when tests are requested, so a library-only build never touches the network.
+# (milestone 0003; rationale in docs/dev/testing.md). Set MHOOK_BUILD_TESTS=OFF
+# for a library-only build that does not fetch or build GoogleTest.
 if (MHOOK_BUILD_TESTS)
   if (CMAKE_VERSION VERSION_LESS 3.18)
     message(FATAL_ERROR "MHOOK_BUILD_TESTS needs CMake 3.18 or newer "
@@ -56,3 +56,7 @@ add_subdirectory(disasm)
 add_subdirectory(disasm-pp)
 add_subdirectory(mhook)
 add_subdirectory(mhook-test-app)
+
+if (MHOOK_BUILD_TESTS)
+  add_subdirectory(tests)
+endif ()

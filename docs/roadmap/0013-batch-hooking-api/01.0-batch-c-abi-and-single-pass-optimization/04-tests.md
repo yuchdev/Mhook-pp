@@ -13,7 +13,7 @@ entry triggers the documented all-or-nothing unwind - plus coverage of
 
 ## Files
 
-- **Create** `mhook/tests/batch_hooking_suspend_pass_count_mock_test.cpp`:
+- **Create** `tests/mock/mhook/batch_hooking_suspend_pass_count_mock_test.cpp`:
   ```cpp
   #include <gtest/gtest.h>
   #include <mhook/mhook.h>
@@ -25,7 +25,7 @@ entry triggers the documented all-or-nothing unwind - plus coverage of
   namespace {
 
   TEST(BatchHookingMock, SetHooksSuspendsExactlyOncePerCallRegardlessOfCount) {
-      // Uses the same FakeWin32Api seam as suspend_other_threads_mock_test.cpp,
+      // Uses the same FakeWin32Api seam as thread_safety_tests.cpp,
       // but observes createToolhelp32Snapshot()'s call count (thread
       // enumeration happens once per SuspendOtherThreads call) across a
       // 5-entry Mhook_SetHooks call, asserting exactly 1 - not 5.
@@ -45,7 +45,7 @@ entry triggers the documented all-or-nothing unwind - plus coverage of
   }  // namespace
   }  // namespace mhook::test
   ```
-- **Create** `mhook/tests/integration/mhook_batch_hooking_integration_test.cpp`:
+- **Create** `tests/integration/mhook/mhook_batch_hooking_integration_test.cpp`:
   ```cpp
   #include <gtest/gtest.h>
   #include <mhook/mhook.h>
@@ -104,14 +104,16 @@ entry triggers the documented all-or-nothing unwind - plus coverage of
   }  // namespace
   }  // namespace mhook::test
   ```
-- **Modify** `mhook/tests/mhook_test_hooks.h` / `mhook/src/mhook.cpp`: add
+- **Modify** `tests/mock/mhook/mhook_test_hooks.h` / `mhook/src/mhook.cpp`: add
   `CallMhookSetHooksForTest`, compiled only under `MHOOK_BUILD_TESTS`,
   mirroring the existing test-hook pattern.
-- **Modify** `mhook/tests/fake_win32_api.h` / `.cpp`: add
+- **Modify** `tests/mock/mhook/fake_win32_api.h` / `.cpp`: add
   `createToolhelp32SnapshotCallCount()` if not already tracked (the
   existing fake already tracks per-thread suspend/resume/context call
   counts; this adds a call-level counter for the enumeration call itself).
-- **Modify** `mhook/tests/CMakeLists.txt`: add both new test files.
+- **Modify** `tests/mock/mhook/CMakeLists.txt` to add the mock test. The
+  integration CMake source glob picks up the integration test after CMake is
+  rerun.
 
 ## Functions and Classes
 

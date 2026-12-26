@@ -146,7 +146,7 @@ for point-in-time reviews.
 >   wrapper makes no Win32 call by design), `[[nodiscard]] bool Hook::Reset() noexcept` reports
 >   a FALSE from `Mhook_Unhook` and keeps ownership so the caller can retry; the destructor and
 >   move-assignment still ignore it, and the class comment tells callers to `Reset()` before
->   unloading hook code. Regression tests in `mhook/tests/mhook_wrapper_tests.cpp`. Still open:
+>   unloading hook code. Regression tests in `tests/integration/mhook/mhook_wrapper_tests.cpp`. Still open:
 >   `Mhook_SetHook` accepting an existing trampoline as its target is an engine change,
 >   deferred to a later milestone.
 > - **MEDIUM - slot lifetime (D8) is caller-enforced only (CWE-825/CWE-562).** A slot that is a

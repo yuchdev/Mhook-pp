@@ -14,7 +14,7 @@ milestone 0006 — not the raw C ABI directly, which is deliberately story
 app: the hook is removed automatically when the owning `mhook::Hook` goes
 out of scope, with no explicit `Mhook_Unhook`/`Hook::~Hook()` call written
 by the example's own code, demonstrating the RAII wrapper's actual value
-in a real target binary rather than only in `mhook/tests/`'s unit tests.
+in a real target binary rather than only in `tests/unit/mhook/`'s unit tests.
 
 ## Tasks
 

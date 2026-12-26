@@ -6,9 +6,9 @@ and pinned to release `v1.15.2` by its commit hash
 tag can be moved upstream. To upgrade, change both the hash and its
 `# vX.Y.Z` comment in the root `CMakeLists.txt`, and this page.
 
-GoogleTest is fetched and built only when the `MHOOK_BUILD_TESTS` option is
-`ON` (default `OFF`), so a library-only build needs no network access and
-does not pay GoogleTest's build cost.
+GoogleTest is fetched and built when the `MHOOK_BUILD_TESTS` option is `ON`,
+which is the default. Set `-DMHOOK_BUILD_TESTS=OFF` for a library-only build
+that needs no network access and does not pay GoogleTest's build cost.
 
 ## Why FetchContent, not vcpkg/Conan
 
@@ -22,7 +22,7 @@ floating branch) keeps the dependency reproducible.
 
 Requirements when `MHOOK_BUILD_TESTS=ON`: CMake 3.18 or newer
 (`FetchContent_MakeAvailable`, and `gtest_discover_tests(... DISCOVERY_MODE)`
-in `mhook/tests/`) and `git` on `PATH` with network access to `github.com`
+in `tests/unit/mhook/`) and `git` on `PATH` with network access to `github.com`
 on the first configure. The checkout is kept in `<build>/_deps/`, but a later
 configure may still contact the remote; pass
 `-DFETCHCONTENT_UPDATES_DISCONNECTED=ON` (or `FETCHCONTENT_FULLY_DISCONNECTED`)
@@ -39,20 +39,22 @@ The root `CMakeLists.txt` also sets two GoogleTest cache options:
 ## Link targets
 
 `FetchContent_MakeAvailable(googletest)` defines `gtest`, `gtest_main`,
-`gmock` and `gmock_main`, plus `GTest::` aliases for each. A
-`tests/CMakeLists.txt` in this repository links:
+`gmock` and `gmock_main`, plus `GTest::` aliases for each. Test targets under
+`tests/` link:
 
 ```cmake
 target_link_libraries(<test-target> PRIVATE <library-under-test> GTest::gtest_main GTest::gmock)
 ```
 
-`GTest::gtest_main` supplies `main()`; `GTest::gmock` supplies GoogleMock
-(`MOCK_METHOD`, matchers) on top of GoogleTest.
+`GTest::gtest_main` supplies `main()` for the unit and mock targets;
+`GTest::gmock` supplies GoogleMock (`MOCK_METHOD`, matchers) on top of
+GoogleTest. `mhook_integration_tests` links `GTest::gtest` instead because its
+custom `test_main.cpp` applies the runtime environment gate.
 
 ## Building and running tests
 
 ```
-cmake -S . -B build -DMHOOK_BUILD_TESTS=ON
+cmake -S . -B build
 cmake --build build
 ctest --test-dir build
 ```
@@ -64,22 +66,48 @@ configuration to `ctest` as well, for example `ctest --test-dir build -C Debug`.
 `ctest --test-dir` needs CTest 3.20 or newer; with an older CTest, run
 `ctest` from inside the build directory instead.
 
+By default, `ctest` runs the unit and mock tests. It discovers the integration
+tests and registers the E2E test, but reports them as skipped unless their
+runtime environment flags are set:
+
+- `MHOOK_RUN_INTEGRATION_TESTS` enables the real in-process hook tests.
+- `MHOOK_RUN_E2E_TESTS` enables `mhook_e2e`.
+
+The variables are checked when `ctest` runs, so changing them does not require
+reconfiguring or rebuilding.
+
 ## Running the full test suite
 
-```
-cmake -S . -B build -DMHOOK_BUILD_TESTS=ON
-cmake --build build --config Debug
+In PowerShell:
+
+```powershell
+$env:MHOOK_RUN_INTEGRATION_TESTS = '1'
+$env:MHOOK_RUN_E2E_TESTS = '1'
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
-The suite has three GoogleTest binaries: the unit suites `mhook_tests` and
-`disasm_pp_tests`, and `mhook_integration_tests`. Each registers one ctest
-entry per `TEST`. On top of those is one end-to-end entry, `mhook_e2e`, which runs
-the real `mhook-test-app --e2e` binary (see "End-to-end test" below). A plain
-`ctest` runs all of them; see "Unit and integration tests" below for running one
-group.
+Or use CMake's cross-shell environment command:
 
-`mhook_tests` (`mhook/tests/`) calls the `mhook::detail` internals directly:
+```
+cmake -E env MHOOK_RUN_INTEGRATION_TESTS=1 MHOOK_RUN_E2E_TESTS=1 ctest --test-dir build -C Debug --output-on-failure
+```
+
+Configure and build commands no longer need to opt into tests:
+
+```
+cmake -S . -B build
+cmake --build build --config Debug
+```
+
+The suite has four GoogleTest binaries: the unit suites `mhook_tests` and
+`disasm_pp_tests`, the mock suite `mhook_mock_tests`, and
+`mhook_integration_tests`. Each registers one ctest entry per `TEST`. On top
+of those is one end-to-end entry, `mhook_e2e`, which runs
+the real `mhook-test-app --e2e` binary (see "End-to-end test" below). A plain
+`ctest` runs unit and mock tests and skips integration and E2E tests; see
+"Unit, mock, and integration tests" below for enabling or selecting one group.
+
+`mhook_tests` (`tests/unit/mhook/`) calls the `mhook::detail` internals directly:
 
 - `smoke_test.cpp`, a placeholder proving the harness runs end to end;
 - `trampoline_struct_tests.cpp`: the `Trampoline` default state, buffer sizes
@@ -88,15 +116,6 @@ group.
 - `hook_placement_tests.cpp`: `skipJumps`, `disassembleAndSkip` (including the
   x64 RIP-relative cases and early-stop categories) and
   `fixupIpRelativeAddressing`;
-- `trampoline_alloc_tests.cpp`: `decodableCodeSize` region clamping,
-  `blockAlloc`'s spiral search, `trampolineAlloc`
-  with the free list (including regression tests for the two free-list bugs
-  fixed in milestone 0005), `trampolineGet` and `trampolineFree`;
-- `thread_safety_tests.cpp`: `suspendOneThread`, `suspendOtherThreads` and
-  `resumeOtherThreads` through the fake Win32 API (see "Mocking the Win32
-  API" below): the retry and give-up paths, failed snapshots, zero threads,
-  failed suspends and resumes in teardown. Retries are driven through
-  `IWin32Api::sleep`, so they cost no real time;
 - `mhook_header_tests.cpp` (milestone 0006): the public header `mhook.h`,
   covering the unchanged `Mhook_SetHook`/`Mhook_Unhook` signatures, the
   removed `_M_IX86_X64` macro and a lint for the old Doxygen typo (it reads the
@@ -105,20 +124,26 @@ group.
   Its `CTranslationUnitLinksAndCalls` case calls into `mhook_c_abi_check.c`,
   a plain-C file compiled into `mhook_tests` that includes `mhook.h` and calls
   both functions, which proves the C-linkage symbols link;
-- `mhook_wrapper_tests.cpp` (milestone 0006): the C++20 wrapper `mhook.hpp`
-  (`mhook::Hook`, `mhook::SetHook`). Each test hooks its own local `noinline`
-  function through the real `Mhook_SetHook`/`Mhook_Unhook` and checks
-  ownership by behaviour: calls reach the hook while a `Hook` owns it, and the
-  original code (with the caller's pointer restored) once it is destroyed. It
-  covers move construction, move assignment over an owning `Hook`,
-  self-move-assignment, the empty default state and `HookError::SetHookFailed`
-  for null inputs. It includes `mhook_internal.h` only to compute the address
-  `Mhook_Unhook` writes back (`skipJumps` of the target);
 - `Win32Api.StaticTeardown` (`win32_api_teardown_test.cpp`, a separate
   executable), checking that the default Win32 adapter survives static
   teardown.
 
-`disasm_pp_tests` (`disasm-pp/tests/`):
+`mhook_mock_tests` (`tests/mock/mhook/`) exercises the Win32 seam without
+touching real threads or virtual memory:
+
+- `trampoline_alloc_tests.cpp`: `decodableCodeSize` region clamping,
+  `blockAlloc`'s spiral search, `trampolineAlloc` with the free list,
+  `trampolineGet`, and `trampolineFree`;
+- `thread_safety_tests.cpp`: retry, give-up, enumeration, suspension, resume,
+  and teardown behavior through `FakeWin32Api`;
+- `hook_transaction_tests.cpp`: deterministic `setHook`/`unhook`
+  orchestration, including allocation and protection failures, rollback,
+  successful restoration, and unknown trampoline rejection;
+- `win32_api_mock_tests.cpp`: strict GoogleMock expectations for query and
+  allocation contracts, thread retry call order, snapshot enumeration, hook
+  rollback, and unhook restoration.
+
+`disasm_pp_tests` (`tests/unit/disasm-pp/`):
 
 - `Expected.*`: the in-house `disasmpp::Expected` (the C++20 stand-in for
   `std::expected`).
@@ -133,7 +158,7 @@ group.
   - The two security regressions for the input cap are included.
   - Run it under `MHOOK_ENABLE_ASAN` to check for out-of-bounds reads.
 
-`mhook_integration_tests` (`mhook/tests/integration/`, milestone 0006) hooks
+`mhook_integration_tests` (`tests/integration/mhook/`, milestone 0006) hooks
 real, running code in the test process through the public API only, with no
 fake Win32 API and no `mhook::detail` call:
 
@@ -155,6 +180,10 @@ fake Win32 API and no `mhook::detail` call:
   `mhook::SetHook` inside a nested scope. The `Hook`'s destructor unhooks it
   at the end of that scope, with no explicit unhook call, and the test checks
   that the function runs unhooked again.
+- `mhook_wrapper_tests.cpp`: dense wrapper ownership coverage using real local
+  hooks through the public API. It covers move construction, move assignment,
+  self-move, overwritten caller slots, checked reset failure, non-LIFO
+  destruction, empty hooks, and null-input errors.
 
 The local targets count their calls through a pointer argument, not a global.
 On x64, a global access is RIP-relative, and mhook refuses a target whose
@@ -167,29 +196,34 @@ before it ends, because the tests share one process.
 The `mhook` regression tests arrived with the core engine rewrite (milestone
 0005).
 
-`mhook/tests/CMakeLists.txt` defines `mhook_tests` and
-`mhook_integration_tests`, and is added by `mhook/CMakeLists.txt` only when
-`MHOOK_BUILD_TESTS=ON`. `mhook_integration_tests` is built from
-`mhook/tests/integration/*.cpp` (a glob: re-run CMake after adding a file).
+The root `tests/CMakeLists.txt` owns all test registration and adds
+`tests/unit/disasm-pp/`, `tests/unit/mhook/`, `tests/mock/mhook/`, and
+`tests/integration/mhook/`; the root project adds `tests/` only when
+`MHOOK_BUILD_TESTS=ON`. Their CMake files define `disasm_pp_tests`,
+`mhook_tests`, `mhook_mock_tests`, and `mhook_integration_tests`
+respectively. The integration target is built from
+`tests/integration/mhook/*.cpp` (a glob: re-run CMake after adding a file).
 Their cases are registered one per `TEST` with `gtest_discover_tests(...
 DISCOVERY_MODE PRE_TEST)`: `ctest` lists the binary's tests when it runs,
 rather than the build running the binary after linking. `enable_testing()`
 is called once, in the root `CMakeLists.txt`, and covers every subdirectory
 added after it.
 
-## Unit and integration tests
+## Unit, mock, and integration tests
 
-Every ctest entry has one of three labels:
+Every ctest entry has one of four labels:
 
 - `unit`: `mhook_tests`, `Win32Api.StaticTeardown` and `disasm_pp_tests`;
+- `mock`: `mhook_mock_tests`;
 - `integration`: `mhook_integration_tests`;
 - `e2e`: `mhook_e2e` (see "End-to-end test" below).
 
 ```
 ctest --test-dir build -C Debug -L unit          # the fast suite only
-ctest --test-dir build -C Debug -L integration   # real in-process hooking only
-ctest --test-dir build -C Debug -L e2e           # the end-to-end test only
-ctest --test-dir build -C Debug                  # everything
+ctest --test-dir build -C Debug -L mock          # fake and strict-mock seams
+ctest --test-dir build -C Debug -L integration   # skipped unless its flag is set
+ctest --test-dir build -C Debug -L e2e           # skipped unless its flag is set
+ctest --test-dir build -C Debug                  # runs unit/mock; skips gated tests
 ```
 
 The integration tests are a separate executable rather than a filter inside
@@ -198,24 +232,25 @@ test process and really suspend its other threads, so a defect can crash or
 hang the whole binary rather than fail one assertion. Keeping them out of
 `mhook_tests` means a run of the unit suite can never be taken down by real
 OS-level hooking, and a CI job can run the two groups separately. To check
-that they are stable, run the binary directly with
-`--gtest_repeat=20 --gtest_shuffle`. Each repetition hooks and unhooks the
-same functions again in one process.
+that they are stable, set `MHOOK_RUN_INTEGRATION_TESTS` and run the binary
+directly with `--gtest_repeat=20 --gtest_shuffle`. Each repetition hooks and
+unhooks the same functions again in one process.
 
 ## End-to-end test
 
 `mhook_e2e` is the project's only end-to-end test (milestone 0007, story 03.0),
 and it must stay the only one. Add any new end-to-end scenario as another check
 inside it, not as a second ctest entry. It is registered in
-`mhook-test-app/CMakeLists.txt` as `add_test(NAME mhook_e2e COMMAND
-mhook-test-app --e2e)`, with label `e2e` and a 30-second `TIMEOUT`, so a hung
-hook fails instead of blocking the run. Like every other test, it exists only
-with `-DMHOOK_BUILD_TESTS=ON`.
+`tests/CMakeLists.txt` through `tests/run_if_env.cmake`, with label `e2e` and a
+30-second `TIMEOUT`, so a hung hook fails instead of blocking the run. CTest
+reports it as skipped unless `MHOOK_RUN_E2E_TESTS` exists in its environment.
+Like every other test, it exists only when `MHOOK_BUILD_TESTS=ON`, which is the
+default.
 
 Unlike the GoogleTest binaries, it launches the shipped `mhook-test-app`
 executable as a separate process and hooks real, unmocked Windows APIs:
 `ntdll!NtOpenProcess`, reached through `OpenProcess`, and `ws2_32!getaddrinfo`.
-For each one, `src/e2e_self_check.cpp` checks that:
+For each one, `tests/e2e/mhook-test-app/src/e2e_self_check.cpp` checks that:
 
 - the hook installs;
 - the slot holds the trampoline;
@@ -232,7 +267,7 @@ to stderr. The process exits 0 only if every check passed. Run it directly
 with `mhook-test-app --e2e`, or with:
 
 ```
-ctest --test-dir build -C Debug -R mhook_e2e --output-on-failure
+cmake -E env MHOOK_RUN_E2E_TESTS=1 ctest --test-dir build -C Debug -R mhook_e2e --output-on-failure
 ```
 
 ## Mocking the Win32 API
@@ -244,24 +279,26 @@ through `mhook::IWin32Api` (`mhook/include/mhook/win32_api.h`). The library
 always uses `mhook::defaultWin32Api()`, which forwards to the real API; a test
 passes its own implementation instead. See `ARCHITECTURE.md` §6.
 
-- `mhook/tests/fake_win32_api.h` provides `FakeWin32Api`, a behavioural fake
+- `tests/mock/mhook/fake_win32_api.h` provides `FakeWin32Api`, a behavioural fake
   with scripted fake threads (an id plus the instruction pointer each
   `GetThreadContext` reports) and per-thread call counters. It hands out real
   event handles because `mhook.cpp` closes them with the real `CloseHandle`.
-  It also has an opt-in memory model (fake regions answering `VirtualQuery`,
-  `VirtualAlloc` and `VirtualProtect`) and failure injection; without the
+  It also has an opt-in memory model (fake regions answering `VirtualQuery`
+  and `VirtualAlloc`), `VirtualProtect` call logging, and failure injection;
+  without the
   memory model, `VirtualQuery`/`VirtualAlloc` fail.
 - The functions under test are declared in the private header
   `mhook/src/mhook_internal.h` (`namespace mhook::detail`, external linkage);
-  `mhook_tests` has `mhook/src` on its include path and calls them directly,
-  for example `mhook::detail::suspendOtherThreads`. The `mhook` library is
-  compiled identically whether or not `MHOOK_BUILD_TESTS` is on.
+  `mhook_mock_tests` has `mhook/src` on its include path and calls them directly,
+  for example `mhook::detail::suspendOtherThreads`. The `mhook` library is compiled identically whether or not `MHOOK_BUILD_TESTS` is
+  on.
 - `IWin32Api::sleep` is part of the seam, so `FakeWin32Api` records each
   call (`sleepCallCount()`, `sleepDurations()`) and a suspend retry costs no
   real time.
-- For strict call-expectation tests, GoogleMock (`GTest::gmock`) is linked
-  too: a `MOCK_METHOD`-based `IWin32Api` works the same way.
+- `tests/mock/mhook/mock_win32_api.h` implements all 12 methods with
+  `MOCK_METHOD`; `StrictMock<MockWin32Api>` verifies exact calls and order.
 
-`mhook_tests` builds under the same `/W4 /WX` gate as the product targets,
-and under `MHOOK_ENABLE_ASAN` like them (see [sanitizers.md](sanitizers.md)
-for running an ASan build, which needs the ASan runtime DLL on `PATH`).
+All GoogleTest targets build under the same `/W4 /WX` gate as the product
+targets, and under `MHOOK_ENABLE_ASAN` like them (see
+[sanitizers.md](sanitizers.md) for running an ASan build, which needs the
+ASan runtime DLL on `PATH`).

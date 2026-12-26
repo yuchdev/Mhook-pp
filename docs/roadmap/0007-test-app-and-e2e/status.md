@@ -51,7 +51,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
 ### Story 03.0 - Scriptable end-to-end harness mode (✅ 2026-12-21)
 
 **Delivered:**
-- `mhook-test-app/src/e2e_self_check.cpp` and `include/mhook-test-app/e2e_self_check.h` provide `runE2eSelfCheck()`, which returns `E2eExitCode`. It hooks real `ntdll!NtOpenProcess` (through `OpenProcess`) and real `ws2_32!getaddrinfo` (`"127.0.0.1"`, `AI_NUMERICHOST`, so no network is needed) with `mhook::SetHook`. It makes 23 checks in all: 11 for NtOpenProcess, and 12 for getaddrinfo, including WSAStartup.
+- `tests/e2e/mhook-test-app/src/e2e_self_check.cpp` and `tests/e2e/mhook-test-app/include/mhook-test-app/e2e_self_check.h` provide `runE2eSelfCheck()`, which returns `E2eExitCode`. They originally landed under `mhook-test-app/` and moved when all automated tests were centralized under root `tests/`. The self-check hooks real `ntdll!NtOpenProcess` (through `OpenProcess`) and real `ws2_32!getaddrinfo` (`"127.0.0.1"`, `AI_NUMERICHOST`, so no network is needed) with `mhook::SetHook`. It makes 23 checks in all: 11 for NtOpenProcess, and 12 for getaddrinfo, including WSAStartup.
   - **Install:** the hook installs, and the slot holds a distinct trampoline.
   - **Fire:** the hook fires and sees the call's arguments, observed through atomic counters and flags, never console text.
   - **Trampoline result:** the call through the trampoline returns a correct result (a handle to this process; `127.0.0.1`).
@@ -59,7 +59,7 @@ Tracks progress against [plan.md](plan.md). Updated as each story lands.
   - **Original restored:** a second call works and no longer reaches the hook.
 - Each check prints `E2E ok   [<id>]` to stdout or `E2E FAIL [<id>]: <reason>` to stderr. A scenario stops at its first failure; both scenarios always run. The exit code is 0 on pass and 1 on any failure.
 - `main` dispatches on `argv[1] == "--e2e"`. Every other invocation runs the unchanged demo, so the change is purely additive.
-- `mhook-test-app/CMakeLists.txt` adds exactly one `add_test(NAME mhook_e2e COMMAND mhook-test-app --e2e)`, with `TIMEOUT 30` and `LABELS e2e`, inside `if (MHOOK_BUILD_TESTS)`.
+- The root `tests/CMakeLists.txt` now owns the single `add_test(NAME mhook_e2e COMMAND mhook-test-app --e2e)`, with `TIMEOUT 30` and `LABELS e2e`; it is added only when `MHOOK_BUILD_TESTS=ON`. The registration originally landed in `mhook-test-app/CMakeLists.txt`.
 - `HandleCloser`/`UniqueHandle` and `AddrinfoDeleter`/`UniqueAddrinfo` moved into `native_api.h`, shared by the demo and the self-check.
 - Docs: `CLAUDE.md`, `ARCHITECTURE.md` §1, `README.md`, `docs/dev/testing.md` (new "End-to-end test" section and a third label) and `docs/dev/clang_tooling.md`.
 

@@ -15,7 +15,7 @@ API instead of the hooking mechanism itself.
 
 ## Files
 
-- **Create** `mhook/tests/integration/mhook_get_stats_integration_test.cpp`
+- **Create** `tests/integration/mhook/mhook_get_stats_integration_test.cpp`
   (or added to the existing `mhook_c_abi_integration_test.cpp` from
   milestone 0005 story 05.0, if that file already hooks a safe target
   function this test can reuse — task decides which, consistent with how
@@ -72,9 +72,8 @@ API instead of the hooking mechanism itself.
   }  // namespace
   }  // namespace mhook::test
   ```
-- **Modify** `mhook/tests/CMakeLists.txt`: add the new test file to the
-  `mhook_tests` target (or confirm it is already covered if folded into the
-  existing integration test file).
+- **Modify** `tests/integration/mhook/CMakeLists.txt` only if needed; its
+  source glob already picks up a new `.cpp` file after CMake is rerun.
 
 ## Functions and Classes
 
@@ -95,7 +94,7 @@ N/A - this task adds test code only.
 - [ ] Both tests pass using the real C ABI and real OS hooking (no
       `FakeWin32Api`) — consistent with this story's read-only,
       integration-level nature.
-- [ ] `mhook_tests` builds and runs clean under `/W4 /WX` with the new
+- [ ] `mhook_integration_tests` builds and runs clean under `/W4 /WX` with the new
       cases, and `ctest` picks them up automatically via the existing
       `gtest_discover_tests` registration from milestone 0003 — no new CI
       workflow changes are needed.

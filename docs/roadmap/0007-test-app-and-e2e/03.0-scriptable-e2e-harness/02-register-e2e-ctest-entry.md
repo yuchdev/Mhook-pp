@@ -9,17 +9,14 @@ Register `mhook-test-app --e2e` as a single CTest entry named `mhook_e2e`, so `c
 
 ## Files
 
-- **Modify** `mhook-test-app/CMakeLists.txt`: add the test registration. Illustrative diff (spec sketch, not committed code):
+- **Modify** `tests/CMakeLists.txt`: add the test registration. Illustrative diff (spec sketch, not committed code):
 
   ```cmake
-  add_executable(mhook-test-app ${MHOOK_TEST_APP_SOURCES})
-  target_link_libraries(mhook-test-app PRIVATE mhook ws2_32)
-
   # The project's single end-to-end test: launches the real compiled binary
   # against real Windows APIs, no mocks. See docs/roadmap/0007-test-app-and-e2e/
   # 03.0-scriptable-e2e-harness/README.md for why this is the only e2e test.
   add_test(NAME mhook_e2e COMMAND mhook-test-app --e2e)
-  set_tests_properties(mhook_e2e PROPERTIES TIMEOUT 30)
+  set_tests_properties(mhook_e2e PROPERTIES TIMEOUT 30 LABELS e2e)
   ```
 
 ## Functions and Classes
@@ -34,6 +31,6 @@ N/A - this task is CMake/CTest wiring only; it introduces no new C++ function, c
 
 ## Success criteria
 
-- [ ] `ctest --test-dir build -N` (list tests without running) shows exactly one test named `mhook_e2e` contributed by `mhook-test-app/CMakeLists.txt`.
+- [ ] `ctest --test-dir build -N` (list tests without running) shows exactly one test named `mhook_e2e` contributed by `tests/CMakeLists.txt`.
 - [ ] `ctest --test-dir build -R mhook_e2e --output-on-failure` runs `mhook-test-app --e2e` as a separate process and reports pass/fail based on its exit code.
-- [ ] No other `add_test` call exists anywhere under `mhook-test-app/` beyond this single `mhook_e2e` registration.
+- [ ] No `add_test` call exists under `mhook-test-app/`; the single registration is centralized under `tests/`.

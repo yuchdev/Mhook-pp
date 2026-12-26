@@ -57,5 +57,5 @@ callback, while guaranteeing zero added cost when no callback is registered.
 - `mhook/src/mhook.cpp` (modified — `odprintf`'s two overloads additionally
   dispatch to the registered callback; no call site's arguments change)
 - `mhook/include/mhook/mhook.hpp` (modified — adds `mhook::SetLogCallback`)
-- `mhook/tests/` (modified — new test installing a callback and asserting
+- `tests/integration/mhook/` (modified — new test installing a callback and asserting
   it fires during a real `Mhook_SetHook`/`Mhook_Unhook` cycle)

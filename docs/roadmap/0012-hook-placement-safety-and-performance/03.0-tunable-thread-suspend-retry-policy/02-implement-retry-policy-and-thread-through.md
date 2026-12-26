@@ -84,7 +84,7 @@ Covered by this story's final task (03 - Tests).
 - [ ] With the default policy (never calling
       `Mhook_SetThreadSuspendRetryPolicy`), `SuspendOneThread`'s behavior is
       bit-for-bit identical to before this task (3 retries, 100 ms sleeps)
-      - verified by the existing `suspend_other_threads_mock_test.cpp`
+      - verified by the existing `tests/mock/mhook/thread_safety_tests.cpp`
       tests from milestone 0005 continuing to pass unmodified.
 - [ ] After calling `Mhook_SetThreadSuspendRetryPolicy(1, 10)`, a
       colliding thread is retried exactly once with a 10 ms sleep before

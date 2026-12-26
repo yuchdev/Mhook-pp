@@ -9,7 +9,7 @@ Add `--e2e` command-line argument parsing to `mhook-test-app`, and a self-check 
 
 ## Files
 
-- **Modify** `mhook-test-app/src/mhook-test-application.cpp` (or **Create** `mhook-test-app/src/e2e-self-check.cpp` + `mhook-test-app/include/mhook-test-app/e2e_self_check.h` if split out): add `--e2e` argument handling in `main`, dispatching to a self-check entry point. Illustrative shape (spec sketch, not committed code):
+- **Modify** `mhook-test-app/src/mhook-test-application.cpp` and **Create** `tests/e2e/mhook-test-app/src/e2e_self_check.cpp` plus `tests/e2e/mhook-test-app/include/mhook-test-app/e2e_self_check.h`: add `--e2e` argument handling in `main`, dispatching to a self-check entry point. The implementation originally landed under `mhook-test-app/` and moved during test centralization. Illustrative shape (spec sketch, not committed code):
 
   ```cpp
   int RunE2ESelfCheck() {

@@ -13,12 +13,10 @@ milestone 0005 story 05.0's existing real-hooking pattern).
 
 ## Files
 
-- **Create** `mhook/tests/hotpatch_detection_test.cpp`:
+- **Create** `tests/unit/mhook/hotpatch_detection_test.cpp`:
   ```cpp
   #include <gtest/gtest.h>
-  #include "mhook_test_hooks.h"  // extended with a test-only
-                                   // CallDetectHotpatchPrologueForTest, mirroring
-                                   // the existing CallSuspendOtherThreadsForTest pattern
+  #include "mhook_internal.h"
 
   namespace mhook::test {
   namespace {
@@ -41,7 +39,7 @@ milestone 0005 story 05.0's existing real-hooking pattern).
   }  // namespace
   }  // namespace mhook::test
   ```
-- **Create** `mhook/tests/integration/mhook_hotpatch_integration_test.cpp`:
+- **Create** `tests/integration/mhook/mhook_hotpatch_integration_test.cpp`:
   ```cpp
   #include <gtest/gtest.h>
   #include <mhook/mhook.h>
@@ -62,11 +60,12 @@ milestone 0005 story 05.0's existing real-hooking pattern).
   }  // namespace
   }  // namespace mhook::test
   ```
-- **Modify** `mhook/tests/mhook_test_hooks.h` / `mhook/src/mhook.cpp`: add
-  `CallDetectHotpatchPrologueForTest`, compiled only under
-  `MHOOK_BUILD_TESTS`, mirroring `CallSuspendOtherThreadsForTest`'s existing
-  pattern exactly.
-- **Modify** `mhook/tests/CMakeLists.txt`: add both new test files.
+- **Modify** `mhook/src/mhook_internal.h` / `mhook/src/mhook.cpp`: expose the
+  private detection helper in `mhook::detail`, following the existing
+  internal-test seam.
+- **Modify** `tests/unit/mhook/CMakeLists.txt` to add the unit test. The
+  integration CMake source glob picks up the integration test after CMake is
+  rerun.
 
 ## Functions and Classes
 

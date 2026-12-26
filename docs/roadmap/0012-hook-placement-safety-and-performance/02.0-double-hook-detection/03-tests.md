@@ -10,7 +10,7 @@ cleanly on the second call and leaves the first hook fully working.
 
 ## Files
 
-- **Create** `mhook/tests/integration/mhook_double_hook_integration_test.cpp`:
+- **Create** `tests/integration/mhook/mhook_double_hook_integration_test.cpp`:
   ```cpp
   #include <gtest/gtest.h>
   #include <mhook/mhook.h>
@@ -47,7 +47,8 @@ cleanly on the second call and leaves the first hook fully working.
   }  // namespace
   }  // namespace mhook::test
   ```
-- **Modify** `mhook/tests/CMakeLists.txt`: add the new test file.
+- **Modify** `tests/integration/mhook/CMakeLists.txt` only if needed; its
+  source glob already picks up the new test after CMake is rerun.
 
 ## Functions and Classes
 

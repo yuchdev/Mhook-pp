@@ -47,7 +47,7 @@ Write `docs/architecture/mhook.md` describing the post-rewrite `mhook` library i
   <retry/give-up semantics, unchanged behavior from pre-rewrite>
 
   ## Testing
-  <link to mhook/tests/ unit, mock, and integration tests from milestones 0003/0006>
+  <link to tests/unit/mhook/, tests/mock/mhook/, and tests/integration/mhook/ tests from milestones 0003/0006>
   ```
 
 - **Modify**: none — this task only creates the new document; it does not yet retire the old root `ARCHITECTURE.md` (that is story 03.0's job, after this story's three documents all exist).

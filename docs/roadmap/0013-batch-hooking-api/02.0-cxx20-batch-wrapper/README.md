@@ -41,5 +41,5 @@ differently-shaped API for the batch case.
 
 - `mhook/include/mhook/mhook.hpp` (modified — adds `mhook::HookRequest` and
   `mhook::SetHooks`)
-- `mhook/tests/` (modified — new tests covering the wrapper's success and
+- `tests/unit/mhook/` (modified — new tests covering the wrapper's success and
   all-or-nothing-failure paths)

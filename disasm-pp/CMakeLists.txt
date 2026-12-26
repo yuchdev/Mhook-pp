@@ -23,8 +23,3 @@ endif ()
 if (MHOOK_ENABLE_ASAN AND MSVC)
   target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Debug>:/fsanitize=address>)
 endif ()
-
-# GoogleTest decode battery (milestone 0004, story 03.0; docs/dev/testing.md).
-if (MHOOK_BUILD_TESTS)
-  add_subdirectory(tests)
-endif ()

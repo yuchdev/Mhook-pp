@@ -46,8 +46,7 @@ $productDirs = @('mhook', 'mhook-test-app', 'disasm-pp')
 # disasm/ is vendored; test targets are not enabled in the compile database.
 $excludes = @(
     ':(exclude)disasm/**'
-    ':(exclude)mhook/tests/**'
-    ':(exclude)disasm-pp/tests/**'
+    ':(exclude)tests/**'
 )
 
 $buildDir = 'build-tidy'

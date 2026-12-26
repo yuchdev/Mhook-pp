@@ -42,7 +42,7 @@ milestone 0009's snippets.
 ## Rationale
 
 Every prior milestone validated `mhook` against code *mhook's own authors*
-built (`mhook-test-app`, the GoogleTest fixtures in `mhook/tests/`). None of
+built (`mhook-test-app`, the GoogleTest fixtures in `tests/unit/mhook/`). None of
 that proves the trampoline logic generalizes to prologues emitted by a
 toolchain nobody on this project controls — which is exactly the kind of
 gap that caused real historical Detours/Mhook-family bugs (a short prologue,

@@ -48,6 +48,6 @@ so the C++20 wrapper returns a plain struct, not `std::expected`.
 - `mhook/src/mhook.cpp` (modified — implements `Mhook_GetStats`)
 - `mhook/include/mhook/mhook.hpp` (modified — adds `mhook::Stats` and
   `mhook::GetStats()`)
-- `mhook/tests/` (modified — new integration-style test exercising
+- `tests/integration/mhook/` (modified — new integration test exercising
   `Mhook_GetStats` against a real sequence of `Mhook_SetHook`/`Mhook_Unhook`
   calls)

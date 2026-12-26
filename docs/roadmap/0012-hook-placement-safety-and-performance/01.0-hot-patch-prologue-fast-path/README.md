@@ -54,5 +54,5 @@ it is recognizing and exploiting a real, standard, already-common pattern.
 - `mhook/src/mhook.cpp` (modified — adds hotpatch-pattern detection and the
   fast patch path inside `Mhook_SetHook`'s existing call sequence; no
   change to `SkipJumps`/`DisassembleAndSkip`'s existing logic)
-- `mhook/tests/` (modified — new unit tests with synthetic byte sequences,
+- `tests/unit/mhook/` (modified — new unit tests with synthetic byte sequences,
   plus a real-API integration test against a hotpatchable system export)

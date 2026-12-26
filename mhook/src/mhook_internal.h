@@ -752,4 +752,32 @@ void resumeOtherThreads(IWin32Api& api, SuspendAllResult& result) noexcept;
 
 /// @}
 
+/**
+ * @name Hook transactions
+ *
+ * Injectable implementations behind the public C ABI. Production entry
+ * points pass defaultWin32Api(); unit tests pass FakeWin32Api to exercise
+ * allocation and memory-protection failure paths deterministically.
+ * @{
+ */
+
+/**
+ * @brief Implements Mhook_SetHook using @p api for Win32 seam calls.
+ *
+ * Null inputs are rejected before hookLock() is taken. On failure the caller's
+ * slot and target bytes are left unchanged, and a never-used trampoline is
+ * returned to gFreeList.
+ */
+[[nodiscard]] BOOL setHook(IWin32Api& api, PVOID* system_function, PVOID hook_function);
+
+/**
+ * @brief Implements Mhook_Unhook using @p api for Win32 seam calls.
+ *
+ * Null or unknown trampoline pointers fail without mutation. A protection
+ * failure leaves the installed hook and caller's slot intact.
+ */
+[[nodiscard]] BOOL unhook(IWin32Api& api, PVOID* hooked_function);
+
+/// @}
+
 }  // namespace mhook::detail

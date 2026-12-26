@@ -40,8 +40,8 @@ specifically on:
 - **Milestones 0005 and 0008** (test infrastructure and CI) - story 03.0's
   retry-policy tests extend the exact mock-based `FakeWin32Api`/
   `IWin32Api` seam and `CallSuspendOtherThreadsForTest` test hook milestone
-  0003 (seam) and 0005 (its first real retry-logic mock tests, in
-  `suspend_other_threads_mock_test.cpp`) already established, rather than
+  0003 (seam) and 0005 (its first real retry-logic mock tests, now in
+  `tests/mock/mhook/thread_safety_tests.cpp`) already established, rather than
   inventing new test infrastructure; all new tests are picked up by the
   already-existing CI workflow with no new CI work.
 

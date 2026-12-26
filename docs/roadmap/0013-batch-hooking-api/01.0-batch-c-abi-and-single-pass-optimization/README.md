@@ -52,6 +52,6 @@ decided in [../plan.md](../plan.md)'s `## Key constraints`.
   installation primitive from `Mhook_SetHook`'s existing body; implements
   `Mhook_SetHooks`'s single-pass loop and all-or-nothing unwind;
   implements `Mhook_UnhookAll`)
-- `mhook/tests/` (modified — new unit/mock/integration tests covering
-  N-hook install, exactly-one-suspend-pass verification, and
-  deliberately-failing-entry unwind behavior)
+- `tests/mock/mhook/` and `tests/integration/mhook/` (modified — mock and
+  integration tests covering N-hook install, exactly-one-suspend-pass
+  verification, and deliberately-failing-entry unwind behavior)

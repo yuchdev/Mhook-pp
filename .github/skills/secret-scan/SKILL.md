@@ -1,0 +1,57 @@
+---
+name: secret-scan
+description: User-invoked as /secret-scan [paths]. Scans changed or selected files for hardcoded secrets, API keys, and passwords before commit or review.
+---
+
+# Secret Scan
+
+Detect credentials before they are committed. Repository `PreToolUse` hooks are
+intentionally empty, so this explicit skill is the reusable secret-safety gate.
+
+## How it works
+
+- **Explicit sweep**: this skill scans changed files or user-selected paths.
+- **Shared engine**: `.claude/hooks/secret_scan.py` contains the repository's
+  pattern implementation and exits non-zero when a likely secret is found.
+
+## Steps
+
+1. Resolve targets from `$ARGUMENTS`. If empty, sweep changed files:
+   `git diff --name-only` + `git diff --cached --name-only` + untracked.
+2. Run the shared scanner:
+   `python .claude/hooks/secret_scan.py <file> [<file> ...]`
+3. For each hit, report `file:line: <type>: <excerpt>`. Never print the full
+   secret value beyond the short excerpt the scanner emits.
+
+## Detected shapes
+
+AWS keys, Anthropic/OpenAI/Google API keys, GitHub & Slack tokens, private-key
+blocks, Postgres URLs with embedded passwords, and generic `password=`/`token=`
+assignments. Obvious placeholders (`example`, `${VAR}`, `your-…`, `changeme`)
+are ignored to limit false positives.
+
+The full pattern table, the complete placeholder allowlist, per-type remediation,
+and the skipped-suffix list are in
+**[references/pattern-catalog.md](references/pattern-catalog.md)** — kept in sync
+with `.claude/hooks/secret_scan.py`.
+
+## Output
+
+```
+## Secret Scan - <N files>
+- <file:line>: <type>
+**Result: CLEAN | N FINDING(S)**
+```
+On any finding: instruct the user to remove the secret, rotate it if it ever
+reached a remote, and replace it with an env var / `${VAR}` reference (see
+`.mcp.json`) or a secrets manager. Recommend `git filter-repo`/history rewrite
+if it was already committed.
+
+## Completion checklist
+
+- [ ] Targets resolved from `$ARGUMENTS`, or changed+untracked files when empty
+- [ ] Shared scanner (`.claude/hooks/secret_scan.py`) run - not an ad-hoc regex
+- [ ] Each finding reported as `file:line: <type>: <short excerpt>` - full secret value never printed
+- [ ] Placeholder/allowlisted lines correctly treated as clean (see [references/pattern-catalog.md](references/pattern-catalog.md))
+- [ ] For real hits: remove + rotate + replace with `${VAR}`/secrets-manager advised; history rewrite recommended if already committed
+- [ ] Result line emitted: `CLEAN` or `N FINDING(S)`

@@ -1,0 +1,12 @@
+{
+  "askUser": true,
+  "customAgents": {
+    "defaultLocalOnly": true
+  },
+  "dynamicRetrieval": {
+    "skills": true
+  },
+  "hooks": {
+    "PreToolUse": []
+  }
+}
